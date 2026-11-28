@@ -20,7 +20,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-
+      # Sign every build with the same key (stored as a repo secret), so new
+      # versions install over the old ones and keep their data.
+      - name: Signing key
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$KS" ]; then
+            mkdir -p ~/.android
+            echo "$KS" | base64 -d > ~/.android/debug.keystore
+          else
+            echo "::warning::No DEBUG_KEYSTORE secret; this build gets a new signing key."
+          fi
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
