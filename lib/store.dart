@@ -1,51 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:calendar_core/calendar_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
-import 'package:nsd/nsd.dart' as nsd;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'platform.dart';
+
+export 'found_tv.dart';
+export 'platform.dart' show discoverTvs, isWebVersion, requestLocalNetwork;
+
 enum Link { notPaired, connecting, connected, offline }
-
-class FoundTv {
-  const FoundTv(this.name, this.host);
-  final String name, host;
-}
-
-const _permissions = MethodChannel('calendar_app/permissions');
-
-/// Asks Android for the "Nearby devices" permission needed to reach the TV.
-Future<bool> requestLocalNetwork() async {
-  if (!Platform.isAndroid) return true;
-  try {
-    return await _permissions.invokeMethod<bool>('requestLocalNetwork') ??
-        false;
-  } on MissingPluginException {
-    return true;
-  }
-}
-
-/// Looks for Calendar App TVs on the Wi-Fi for a few seconds.
-Future<List<FoundTv>> discoverTvs(
-    {Duration wait = const Duration(seconds: 4)}) async {
-  await requestLocalNetwork();
-  final discovery = await nsd.startDiscovery(calendarServiceType,
-      ipLookupType: nsd.IpLookupType.v4);
-  await Future<void>.delayed(wait);
-  final found = <FoundTv>[];
-  for (final s in discovery.services) {
-    final ip = s.addresses
-        ?.where((a) => a.type == InternetAddressType.IPv4)
-        .firstOrNull;
-    final host = ip?.address ?? s.host;
-    if (host != null) found.add(FoundTv(s.name ?? 'Calendar App TV', host));
-  }
-  await nsd.stopDiscovery(discovery);
-  return found;
-}
 
 /// The phone's copy of the calendar, kept in sync with the TV.
 ///
@@ -59,7 +24,8 @@ class PhoneStore extends ChangeNotifier {
   static Future<PhoneStore> load() async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getString('data');
-    return PhoneStore._(
+    final origin = servedByTv;
+    final store = PhoneStore._(
       p,
       raw == null
           ? CalendarData()
@@ -68,10 +34,12 @@ class PhoneStore extends ChangeNotifier {
         for (final o in jsonDecode(p.getString('pending') ?? '[]') as List)
           (o as Map).cast<String, Object?>()
       ],
-      p.getString('host'),
+      origin?.host ?? p.getString('host'),
       p.getString('token'),
       p.getString('tvName') ?? 'TV',
     );
+    if (origin != null) store.port = origin.port;
+    return store;
   }
 
   final SharedPreferences _prefs;
@@ -225,8 +193,7 @@ class PhoneStore extends ChangeNotifier {
 
   /// Step 2: send the code; on success the phone is paired.
   Future<void> finishPairing(TvClient client, String code) async {
-    final device = Platform.isAndroid ? 'Android phone' : 'Phone';
-    token = await client.finishPairing(code.trim(), device);
+    token = await client.finishPairing(code.trim(), deviceName);
     host = client.host;
     port = client.port;
     // Anything typed before pairing goes to the TV now.
@@ -246,6 +213,19 @@ class PhoneStore extends ChangeNotifier {
     notifyListeners();
     await sync();
   }
+
+  /// Pairs using an invite code from another phone (no TV code needed).
+  Future<void> pairWithInvite(String tvHost, String code,
+      {int port = calendarPort}) async {
+    final client = TvClient(tvHost.trim(), port: port);
+    final info = await client.info();
+    tvName = info['name'] as String? ?? 'TV';
+    await finishPairing(client, code);
+  }
+
+  /// Makes an invite code to pair another phone, valid for 24 hours.
+  Future<String> createInvite() =>
+      TvClient(host!, port: port, token: token).createInvite();
 
   void forgetTv() => _unpair();
 

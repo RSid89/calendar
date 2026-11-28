@@ -12,11 +12,15 @@ dependencies:
   wakelock_plus: ^1.8.2
   shared_preferences: ^2.5.6
   nsd: ^5.0.1
+  archive: ^4.7.1
   calendar_core:
     path: ../calendar_core
 
 flutter:
   uses-material-design: true
+  assets:
+    # The phone app's web version (for iPhones), built and zipped by CI.
+    - assets/web.zip
 
 dev_dependencies:
   flutter_test:

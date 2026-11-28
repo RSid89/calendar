@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:calendar_core/calendar_core.dart';
+import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:nsd/nsd.dart' as nsd;
@@ -20,7 +21,7 @@ Future<void> main() async {
       WakelockPlus.toggle(enable: store.data.keepAwake).catchError((_) {});
   applyScreen();
   store.addListener(applyScreen);
-  final server = CalendarServer(store);
+  final server = CalendarServer(store, webFiles: await _loadWebFiles());
   await server.start();
   // Announce the TV so the phone app can find it without typing an address.
   unawaited(nsd
@@ -32,6 +33,22 @@ Future<void> main() async {
           onError: (Object e) => debugPrint('mDNS registration failed: $e')));
   runApp(CalendarApp(
       store: store, server: server, weather: WeatherService(store)));
+}
+
+/// The phone app's web version, bundled into this app as a zip.
+Future<Map<String, List<int>>> _loadWebFiles() async {
+  try {
+    final data = await rootBundle.load('assets/web.zip');
+    final zip = ZipDecoder().decodeBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+    return {
+      for (final f in zip.files)
+        if (f.isFile) f.name.replaceFirst(RegExp(r'^\./'), ''): f.content,
+    };
+  } catch (e) {
+    debugPrint('no web version bundled: $e');
+    return const {};
+  }
 }
 
 class CalendarApp extends StatelessWidget {

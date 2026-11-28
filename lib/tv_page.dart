@@ -1,5 +1,6 @@
 import 'package:calendar_core/calendar_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'store.dart';
 
@@ -25,10 +26,76 @@ class _PairViewState extends State<_PairView> {
   bool _searching = false, _busy = false;
   final _manual = TextEditingController();
 
+  final _invite = TextEditingController();
+
   @override
   void initState() {
     super.initState();
-    _search();
+    if (!isWebVersion) _search();
+  }
+
+  Future<void> _pairInvite() async {
+    final host = widget.store.host;
+    if (host == null || _invite.text.trim().isEmpty) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.store
+          .pairWithInvite(host, _invite.text, port: widget.store.port);
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Paired! You can add events and notes now.')));
+    } on TvException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _webView(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('Pair with your TV',
+            style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        const Text('Enter the invite code from a phone that is already paired '
+            '(Calendar App > TV > Add another phone).'),
+        const SizedBox(height: 16),
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _invite,
+              textCapitalization: TextCapitalization.characters,
+              autocorrect: false,
+              maxLength: 6,
+              onSubmitted: (_) => _pairInvite(),
+              style: const TextStyle(fontSize: 22, letterSpacing: 6),
+              decoration: const InputDecoration(
+                  labelText: 'Invite code',
+                  counterText: '',
+                  border: OutlineInputBorder()),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+              onPressed: _busy ? null : _pairInvite, child: const Text('Pair')),
+        ]),
+        const SizedBox(height: 32),
+        Text('Near the TV?', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Text('You can also pair with a code shown on the TV screen.',
+            style: TextStyle(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _busy || widget.store.host == null
+              ? null
+              : () => _pair(widget.store.host!),
+          icon: const Icon(Icons.tv),
+          label: const Text('Show a code on the TV'),
+        ),
+      ],
+    );
   }
 
   Future<void> _search() async {
@@ -48,7 +115,8 @@ class _PairViewState extends State<_PairView> {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final client = await widget.store.startPairing(host);
+      final client =
+          await widget.store.startPairing(host, port: widget.store.port);
       if (!mounted) return;
       final code = await _askCode(context);
       if (code == null) return;
@@ -64,6 +132,7 @@ class _PairViewState extends State<_PairView> {
 
   @override
   Widget build(BuildContext context) {
+    if (isWebVersion) return _webView(context);
     final scheme = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -255,6 +324,14 @@ class _PairedViewState extends State<_PairedView> {
             onChanged: store.setKeepAwake,
           ),
           const SizedBox(height: 16),
+          FilledButton.tonalIcon(
+            onPressed: store.link == Link.connected
+                ? () => _invite(context, store)
+                : null,
+            icon: const Icon(Icons.person_add_alt),
+            label: const Text('Add another phone (e.g. an iPhone)'),
+          ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => showDialog<void>(
               context: context,
@@ -282,4 +359,62 @@ class _PairedViewState extends State<_PairedView> {
       ),
     );
   }
+}
+
+Future<void> _invite(BuildContext context, PhoneStore store) async {
+  final messenger = ScaffoldMessenger.of(context);
+  String code;
+  try {
+    code = await store.createInvite();
+  } on TvException catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    return;
+  }
+  if (!context.mounted) return;
+  final address = 'http://${store.host}:${store.port}';
+  final message = 'Calendar App for your phone:\n'
+      '1. On our home Wi-Fi, open $address in Safari\n'
+      '2. Tap Share > Add to Home Screen\n'
+      '3. Open Calendar App from the Home Screen, go to TV, and enter the invite code $code';
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Add another phone'),
+      content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('On the other phone (on your home Wi-Fi):'),
+            const SizedBox(height: 8),
+            Text('1. Open $address in Safari or Chrome'),
+            const Text('2. Share > Add to Home Screen'),
+            const Text(
+                '3. Open Calendar App from the Home Screen, go to TV, enter:'),
+            const SizedBox(height: 12),
+            Center(
+              child: SelectableText(code,
+                  style: const TextStyle(
+                      fontSize: 34,
+                      letterSpacing: 8,
+                      fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(height: 8),
+            const Text('The code works once, for 24 hours.',
+                style: TextStyle(fontSize: 12)),
+          ]),
+      actions: [
+        TextButton.icon(
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: message));
+            messenger.showSnackBar(const SnackBar(
+                content: Text('Copied. Paste it into a text message.')));
+          },
+          icon: const Icon(Icons.copy),
+          label: const Text('Copy instructions'),
+        ),
+        FilledButton(
+            onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+      ],
+    ),
+  );
 }

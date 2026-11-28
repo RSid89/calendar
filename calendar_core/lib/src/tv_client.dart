@@ -1,8 +1,11 @@
-/// Phone-side HTTP client for talking to the TV app.
+/// Client for talking to the TV app. Works in the phone app and in a web
+/// browser (the web version is served by the TV itself).
 library;
 
+import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+
+import 'package:http/http.dart' as http;
 
 import 'sync.dart';
 
@@ -14,6 +17,8 @@ class TvException implements Exception {
   String toString() => message;
 }
 
+const _unreachable = "Can't reach the TV. Is it on, with Calendar App open?";
+
 class TvClient {
   TvClient(this.host, {this.port = calendarPort, this.token});
   final String host;
@@ -24,54 +29,58 @@ class TvClient {
 
   Future<void> startPairing() async => _call('POST', '/pair/start');
 
+  /// [code] is either the 4-digit code on the TV or an invite code from
+  /// another phone.
   Future<String> finishPairing(String code, String device) async {
-    final j =
-        await _call('POST', '/pair/finish', {'code': code, 'device': device});
+    final j = await _call('POST', '/pair/finish', {'code': code, 'device': device});
     return token = j['token'] as String;
   }
 
-  Future<CalendarData> fetch() async =>
-      CalendarData.fromJson(await _call('GET', '/data'));
+  /// Creates an invite code another phone can pair with (24 hours, once).
+  Future<String> createInvite() async => (await _call('POST', '/pair/invite'))['code'] as String;
+
+  Future<CalendarData> fetch() async => CalendarData.fromJson(await _call('GET', '/data'));
 
   Future<CalendarData> send(List<Map<String, Object?>> ops) async =>
       CalendarData.fromJson(await _call('POST', '/ops', {'ops': ops}));
 
   Future<Map<String, Object?>> _call(String method, String path,
       [Map<String, Object?>? body]) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    final req = http.Request(method, Uri(scheme: 'http', host: host, port: port, path: path));
+    if (token != null) req.headers['Authorization'] = 'Bearer $token';
+    if (body != null) {
+      req.headers['Content-Type'] = 'application/json';
+      req.body = jsonEncode(body);
+    }
+    final client = http.Client();
     try {
-      final req = await client.openUrl(
-          method, Uri(scheme: 'http', host: host, port: port, path: path));
-      if (token != null)
-        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-      if (body != null) {
-        final bytes = utf8.encode(jsonEncode(body));
-        req.headers.contentType = ContentType.json;
-        req.contentLength = bytes.length;
-        req.add(bytes);
+      final res = await http.Response.fromStream(
+          await client.send(req).timeout(const Duration(seconds: 8)));
+      final text = utf8.decode(res.bodyBytes);
+      Map<String, Object?> json;
+      try {
+        json = text.isEmpty ? {} : (jsonDecode(text) as Map).cast<String, Object?>();
+      } on FormatException {
+        json = {};
       }
-      final res = await req.close().timeout(const Duration(seconds: 8));
-      final text = await res.transform(utf8.decoder).join();
-      final json = text.isEmpty
-          ? <String, Object?>{}
-          : (jsonDecode(text) as Map).cast<String, Object?>();
       if (res.statusCode == 401) {
-        throw TvException('The TV no longer recognises this phone. Pair again.',
-            unauthorized: true);
+        throw TvException('The TV no longer recognises this phone. Pair again.', unauthorized: true);
       }
       if (res.statusCode >= 400) {
-        throw TvException(
-            json['error'] as String? ?? 'The TV said: ${res.statusCode}');
+        throw TvException(json['error'] as String? ?? 'The TV said: ${res.statusCode}');
       }
       return json;
-    } on SocketException {
-      throw TvException(
-          "Can't reach the TV. Is it on, with Calendar App open?");
-    } on HttpException {
-      throw TvException(
-          "Can't reach the TV. Is it on, with Calendar App open?");
+    } on TvException {
+      rethrow;
+    } on TimeoutException {
+      throw TvException(_unreachable);
+    } on http.ClientException {
+      throw TvException(_unreachable);
+    } catch (e) {
+      // dart:io SocketException etc. (not importable on the web)
+      throw TvException(_unreachable);
     } finally {
-      client.close(force: true);
+      client.close();
     }
   }
 }
