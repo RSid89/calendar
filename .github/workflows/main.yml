@@ -72,7 +72,22 @@ jobs:
           flutter test
           flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk ../calendar-app-tv.apk
-
+      # Sign both apps with the family key (the DEBUG_KEYSTORE secret) as the
+      # last step, so every build has the same signature and installs as an
+      # update. The fingerprints are shown on the run's summary page.
+      - name: Sign apps
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          if [ -z "$KS" ]; then echo "::error::The DEBUG_KEYSTORE secret is missing"; exit 1; fi
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          echo "$KS" | base64 -d > family.keystore
+          for apk in calendar-app-tv.apk calendar-app-phone.apk; do
+            "$APKSIGNER" sign --ks family.keystore --ks-pass pass:android \
+              --key-pass pass:android --ks-key-alias androiddebugkey "$apk"
+            echo "$apk: $("$APKSIGNER" verify --print-certs "$apk" | grep -m1 'SHA-256')" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          rm family.keystore
       - name: Publish as a release
         uses: softprops/action-gh-release@v2
         with:
