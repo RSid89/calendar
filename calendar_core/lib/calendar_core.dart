@@ -3,6 +3,7 @@ library;
 
 export 'src/calendar_data.dart';
 export 'src/models.dart';
+export 'src/quick_parse.dart';
 export 'src/sample_data.dart';
 export 'src/sync.dart';
 export 'src/tv_client.dart';

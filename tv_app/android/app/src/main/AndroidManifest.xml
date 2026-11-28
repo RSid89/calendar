@@ -31,4 +31,10 @@
         </activity>
         <meta-data android:name="flutterEmbedding" android:value="2"/>
     </application>
+    <!-- Lets the app find Google's voice input screen. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH"/>
+        </intent>
+    </queries>
 </manifest>

@@ -17,6 +17,20 @@ const _notesBg = Color(0xFFC6C7CA);
 const _notesRuled = Color(0xFFADAFB3);
 const _tempHigh = Color(0xFFB8432F);
 const _tempLow = Color(0xFF3A6FA8);
+const _focus = Color(0xFFF08A24); // remote highlight
+
+/// Colours shared with the TV's slide-in panels.
+abstract final class CalColors {
+  static const blue = _barBlue;
+  static const ink = _ink;
+  static const pencil = _pencil;
+  static const paper = _paper;
+  static const focus = _focus;
+  static const ruled = _ruled;
+}
+
+const monthNames = _monthNames;
+const weekdayNames = _weekdays;
 
 const _monthNames = [
   'January',
@@ -57,7 +71,16 @@ class WallCalendar extends StatelessWidget {
     this.weather = const {},
     this.current,
     this.emptyHint,
+    this.selectedDay,
+    this.notesFocus,
   });
+
+  /// Day highlighted by the remote (null: no highlight).
+  final DateTime? selectedDay;
+
+  /// Row highlighted in the notes list: 0 = "Add note", 1.. = notes; null
+  /// when the remote is on the calendar.
+  final int? notesFocus;
 
   final DateTime month; // any date in the month to show
   final DateTime now;
@@ -88,6 +111,7 @@ class WallCalendar extends StatelessWidget {
                     child: _MonthGrid(
                         month: month,
                         now: now,
+                        selectedDay: notesFocus == null ? selectedDay : null,
                         events: events,
                         weather: weather)),
               ],
@@ -95,7 +119,8 @@ class WallCalendar extends StatelessWidget {
           ),
           SizedBox(
             width: MediaQuery.sizeOf(context).width * 0.2,
-            child: _NotesPanel(notes: notes, hint: emptyHint),
+            child:
+                _NotesPanel(notes: notes, hint: emptyHint, focus: notesFocus),
           ),
         ],
       ),
@@ -127,26 +152,37 @@ class _Header extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(
-            _monthNames[month.month - 1].toUpperCase(),
-            style: const TextStyle(
-                color: Colors.white,
-                fontSize: 44,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 2,
-                height: 1),
+          // Month and year shrink a little if the header gets crowded.
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                Text(
+                  _monthNames[month.month - 1].toUpperCase(),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 44,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 2,
+                      height: 1),
+                ),
+                const SizedBox(width: 18),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text('${month.year}',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w600,
+                          height: 1)),
+                ),
+              ]),
+            ),
           ),
-          const SizedBox(width: 18),
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text('${month.year}',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w600,
-                    height: 1)),
-          ),
-          const Spacer(),
+          const SizedBox(width: 12),
+
           if (current != null) ...[
             WeatherIcon(current!.sky, size: 34, onDark: true),
             const SizedBox(width: 8),
@@ -277,8 +313,10 @@ class _MonthGrid extends StatelessWidget {
       {required this.month,
       required this.now,
       required this.events,
-      required this.weather});
+      required this.weather,
+      this.selectedDay});
   final DateTime month, now;
+  final DateTime? selectedDay;
   final List<CalendarEvent> events;
   final Map<DateTime, DayWeather> weather;
 
@@ -371,6 +409,7 @@ class _MonthGrid extends StatelessWidget {
                         return _DayCell(
                           day: day,
                           isToday: day == today,
+                          isSelected: day == selectedDay,
                           isPast: day.isBefore(today),
                           eventsText: rows[w].texts[c],
                           lanes: rows[w].lanes,
@@ -466,6 +505,7 @@ class _DayCell extends StatelessWidget {
     required this.isToday,
     required this.isPast,
     required this.eventsText,
+    this.isSelected = false,
     required this.lanes,
     required this.holiday,
     required this.moon,
@@ -473,7 +513,7 @@ class _DayCell extends StatelessWidget {
   });
 
   final DateTime day;
-  final bool isToday, isPast;
+  final bool isToday, isPast, isSelected;
   final String eventsText; // one event per line
   final int lanes; // rows used by multi-day bars in this week
   final String? holiday;
@@ -487,9 +527,15 @@ class _DayCell extends StatelessWidget {
         color: isToday ? _todayFill : _paper,
         border: _cellBorder,
       ),
-      foregroundDecoration: isToday
-          ? BoxDecoration(border: Border.all(color: _barBlue, width: 2.5))
-          : null,
+      foregroundDecoration: isSelected
+          ? BoxDecoration(
+              border: Border.all(color: _focus, width: 4),
+              boxShadow: const [
+                  BoxShadow(color: Color(0x66F08A24), blurRadius: 10)
+                ])
+          : isToday
+              ? BoxDecoration(border: Border.all(color: _barBlue, width: 2.5))
+              : null,
       child: LayoutBuilder(builder: (context, box) {
         final top = _numberRow + lanes * _lineHeight;
         final room = box.maxHeight - top - (holiday != null ? _holidayRow : 2);
@@ -666,13 +712,49 @@ class _MoonPainter extends CustomPainter {
   bool shouldRepaint(_MoonPainter old) => old.phase != phase;
 }
 
-class _NotesPanel extends StatelessWidget {
-  const _NotesPanel({required this.notes, this.hint});
+class _NotesPanel extends StatefulWidget {
+  const _NotesPanel({required this.notes, this.hint, this.focus});
   final List<NoteItem> notes;
   final String? hint;
+  final int? focus; // 0 = "Add note", 1.. = notes
+
+  @override
+  State<_NotesPanel> createState() => _NotesPanelState();
+}
+
+class _NotesPanelState extends State<_NotesPanel> {
+  static const _rowH = 26.0;
+  final _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(_NotesPanel old) {
+    super.didUpdateWidget(old);
+    final f = widget.focus;
+    if (f != null && f != old.focus && _scroll.hasClients) {
+      // Keep the highlighted note on screen.
+      final pos = _scroll.position;
+      final top = (f - 1).clamp(0, 1 << 20) * _rowH;
+      final target = top < pos.pixels
+          ? top
+          : top + _rowH > pos.pixels + pos.viewportDimension
+              ? top + _rowH - pos.viewportDimension
+              : null;
+      if (target != null) {
+        _scroll.animateTo(target.clamp(0, pos.maxScrollExtent),
+            duration: const Duration(milliseconds: 150), curve: Curves.easeOut);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final notes = widget.notes, focus = widget.focus;
     return Container(
       color: _notesBg,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -690,39 +772,74 @@ class _NotesPanel extends StatelessWidget {
                       letterSpacing: 1)),
             ),
           ),
-          if (notes.isEmpty && hint != null)
+          if (focus != null)
+            _row(
+              selected: focus == 0,
+              child: const Row(children: [
+                Icon(Icons.add, size: 16, color: _ink),
+                SizedBox(width: 4),
+                Text('Add note', style: TextStyle(fontSize: 15, color: _ink)),
+              ]),
+            ),
+          if (notes.isEmpty && widget.hint != null && focus == null)
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Text(hint!,
+              child: Text(widget.hint!,
                   style: const TextStyle(
                       color: _pencil, fontSize: 14, height: 1.4)),
             ),
-          for (final n in notes)
-            Container(
-              height: 26,
-              decoration: const BoxDecoration(
-                border:
-                    Border(bottom: BorderSide(color: _notesRuled, width: 0.8)),
-              ),
-              alignment: Alignment.bottomLeft,
-              padding: const EdgeInsets.only(left: 4, bottom: 3),
-              child: Text(
-                n.text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: n.done ? _pencil : _ink,
-                  decoration: n.done ? TextDecoration.lineThrough : null,
-                  decorationColor: _ink,
-                  decorationThickness: 1.5,
-                ),
-              ),
+          Expanded(
+            child: ListView.builder(
+              controller: _scroll,
+              padding: EdgeInsets.zero,
+              itemCount: notes.length,
+              itemExtent: _rowH,
+              itemBuilder: (context, i) {
+                final n = notes[i];
+                return _row(
+                  selected: focus == i + 1,
+                  child: Text(
+                    n.text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: n.done ? _pencil : _ink,
+                      decoration: n.done ? TextDecoration.lineThrough : null,
+                      decorationColor: _ink,
+                      decorationThickness: 1.5,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          if (focus != null)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('OK: cross off · Hold OK: delete',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: _pencil, fontSize: 11)),
             ),
         ],
       ),
     );
   }
+
+  Widget _row({required bool selected, required Widget child}) => Container(
+        height: _rowH,
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : null,
+          border: Border(
+            left: BorderSide(
+                color: selected ? _focus : Colors.transparent, width: 4),
+            bottom: const BorderSide(color: _notesRuled, width: 0.8),
+          ),
+        ),
+        alignment: Alignment.bottomLeft,
+        padding: const EdgeInsets.only(left: 4, bottom: 3),
+        child: child,
+      );
 }
 
 /// Small weather symbol built from Material icons.

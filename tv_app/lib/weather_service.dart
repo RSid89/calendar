@@ -5,11 +5,12 @@ import 'dart:io';
 import 'package:calendar_core/calendar_core.dart';
 import 'package:flutter/foundation.dart';
 
+import 'forecast_source.dart';
 import 'tv_store.dart';
 
 /// Looks up the town set from the phone and refreshes the forecast every
 /// 30 minutes from Open-Meteo.
-class WeatherService extends ChangeNotifier {
+class WeatherService extends ChangeNotifier implements ForecastSource {
   WeatherService(this.store) {
     store.onPlaceChanged = refresh;
     _timer = Timer.periodic(const Duration(minutes: 30), (_) => refresh());
@@ -18,6 +19,7 @@ class WeatherService extends ChangeNotifier {
 
   final TvStore store;
   Timer? _timer;
+  @override
   Forecast forecast = const Forecast({}, null);
 
   Future<void> refresh() async {
