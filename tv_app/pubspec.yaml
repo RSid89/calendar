@@ -1,0 +1,23 @@
+name: calendar_app_tv
+description: Calendar App - wall calendar for Google TV.
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  wakelock_plus: ^1.8.2
+  shared_preferences: ^2.5.6
+  nsd: ^5.0.1
+  calendar_core:
+    path: ../calendar_core
+
+flutter:
+  uses-material-design: true
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

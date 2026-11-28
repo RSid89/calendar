@@ -1,5 +1,5 @@
-name: vizio_remote
-description: Phone remote that pairs with a Vizio SmartCast TV and turns it on and off.
+name: calendar_app_phone
+description: Calendar App phone companion - add events and notes to the TV calendar.
 publish_to: "none"
 version: 0.1.0+1
 
@@ -9,7 +9,16 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  shared_preferences: ^2.2.3
+  shared_preferences: ^2.5.6
+  nsd: ^5.0.1
+  calendar_core:
+    path: calendar_core
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  calendar_app_tv:
+    path: tv_app
 
 flutter:
   uses-material-design: true

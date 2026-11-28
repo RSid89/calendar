@@ -1,8 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Needed to talk to the TV over Wi-Fi (also in release builds). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Finding the TV on the home network (mDNS). -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+    <!-- Android 17+: lets the app reach devices on the home network (shown as "Nearby devices"). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation"/>
     <application
-        android:label="TV Remote"
+        android:label="Calendar App"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

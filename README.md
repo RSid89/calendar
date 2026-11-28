@@ -1,71 +1,40 @@
-# Vizio TV Remote (phone app)
+# Calendar App
 
-A Flutter app for Android (built for a Pixel 10) that pairs with a Vizio SmartCast TV over
-your home Wi-Fi and turns it on and off.
+A family wall calendar for a TV (Google TV Streamer), with a phone app to add
+events and notes over your home Wi-Fi.
 
-## Before you start (on the TV)
+| Folder | What it is |
+|---|---|
+| `tv_app/` | The calendar shown on the TV. Keeps the data, fetches weather, and runs a small server phones talk to. |
+| `lib/` (repo root) | The phone companion app: calendar, notes, pairing, weather town. |
+| `calendar_core/` | Code shared by both: data format, sync protocol, holidays, moon phases, weather parsing. |
 
-1. **Menu > System > Power Mode > Quick Start.** In the default Eco mode the TV
-   switches its network off when it's off, so nothing can turn it back on.
-2. **Menu > Network > Network Information**: write down the IP address. Ideally
-   reserve that address in your router so it doesn't change.
+GitHub Actions (`.github/workflows/main.yml`) tests everything and publishes
+`calendar-app-tv.apk` and `calendar-app-phone.apk` under **Releases**.
 
-## Get it on your Pixel (no computer needed)
+## Install
 
-Every push to `main` builds the app on GitHub (`.github/workflows/build-apk.yml`)
-and publishes `tv-remote.apk` under the repo's **Releases**.
+**TV (Google TV Streamer):** in the Downloader app, open
+`github.com/RSid89/tv-remote/releases/latest/download/calendar-app-tv.apk`
+and install. Open **Calendar App** from the apps row.
 
-1. On the Pixel, open the repo on github.com > **Releases** > latest build >
-   tap `tv-remote.apk`.
-2. Open the download. Android asks to allow your browser to "install unknown
-   apps"; allow it, then tap **Install**.
-3. To update later: uninstall the old version first (each build is signed with
-   a fresh key), then install the new APK.
+**Phone (Android):** download `calendar-app-phone.apk` from the latest release
+and install it. Open it, go to the **TV** tab, tap **Pair** next to the TV, and
+type the 4-digit code the TV shows. Allow **Nearby devices** when asked.
 
-## Build it yourself instead
+## How sync works
 
-You build the app on a computer (Windows, Mac or Linux) and install it on the phone.
+The TV holds the calendar. Phones on the same Wi-Fi find it over mDNS
+(`_calendarapp._tcp`, port 8787) and send changes as JSON (see
+`calendar_core/lib/src/sync.dart`). If the TV is off, the phone keeps the
+change and sends it next time the app is open and the TV is reachable.
 
-**One-time setup**
-1. Install Flutter and Android Studio: https://docs.flutter.dev/get-started/install
-   (pick your computer's OS, then "Android"). Run `flutter doctor` until the
-   Android lines are green.
-2. On the Pixel: **Settings > About phone**, tap **Build number** 7 times to
-   unlock Developer options. Then **Settings > System > Developer options**
-   and turn on **USB debugging**.
+Weather comes from Open-Meteo (free, no key): daily high/low in °C for the
+month so far and about 16 days ahead.
 
-**Build and install**
-```bash
-cd vizio_remote
-flutter create --platforms=android --org com.example.tvremote .
-flutter pub get
-flutter run --release        # Pixel plugged in by USB; tap "Allow" on the phone
-```
-`flutter create` fills in the rest of the Android project and keeps the
-`AndroidManifest.xml` already here (it adds the internet permission).
+## Later: iPhone
 
-After that the **TV Remote** icon stays on your phone; you don't need the
-computer again unless you change the code.
-
-**No-cable alternative:** `flutter build apk --release`, copy
-`build/app/outputs/flutter-apk/app-release.apk` to the phone (Google Drive,
-email, USB), open it and allow "install unknown apps" when asked.
-
-## Using it
-
-1. Enter the TV's IP address and tap **Pair with TV**.
-2. A 4-digit PIN appears on the TV. Type it into the phone.
-3. The app saves the pairing. Use the big button to toggle power, or **On** / **Off**.
-
-## How it works
-
-`lib/vizio_api.dart` calls the TV's local SmartCast API (HTTPS on port 7345, or
-9000 on older TVs):
-
-| Action  | Request |
-|---------|---------|
-| Pair    | `PUT /pairing/start`, then `PUT /pairing/pair` with the PIN, returning an auth token |
-| Status  | `GET /state/device/power_mode` (`VALUE` 1 = on) |
-| Power   | `PUT /key_command/` with codeset 11, code 0 = off, 1 = on, 2 = toggle |
-
-The same client code can be reused for volume, input, and app launching later.
+The phone app is Flutter, so it can be built for iOS. The iOS project's
+`Info.plist` needs `NSLocalNetworkUsageDescription` and `NSBonjourServices`
+containing `_calendarapp._tcp`. Building and installing on an iPhone requires
+a Mac with Xcode (and an Apple developer account to keep it installed).

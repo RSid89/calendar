@@ -1,0 +1,273 @@
+import 'package:calendar_core/calendar_core.dart';
+import 'package:flutter/material.dart';
+
+import 'store.dart';
+
+/// Pairing with the TV, and TV-side settings (weather town).
+class TvPage extends StatelessWidget {
+  const TvPage({super.key, required this.store});
+  final PhoneStore store;
+
+  @override
+  Widget build(BuildContext context) =>
+      store.paired ? _PairedView(store: store) : _PairView(store: store);
+}
+
+class _PairView extends StatefulWidget {
+  const _PairView({required this.store});
+  final PhoneStore store;
+  @override
+  State<_PairView> createState() => _PairViewState();
+}
+
+class _PairViewState extends State<_PairView> {
+  List<FoundTv>? _found;
+  bool _searching = false, _busy = false;
+  final _manual = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+  }
+
+  Future<void> _search() async {
+    setState(() => _searching = true);
+    try {
+      final tvs = await discoverTvs();
+      if (mounted) setState(() => _found = tvs);
+    } catch (_) {
+      if (mounted) setState(() => _found = const []);
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  Future<void> _pair(String host) async {
+    if (host.trim().isEmpty) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final client = await widget.store.startPairing(host);
+      if (!mounted) return;
+      final code = await _askCode(context);
+      if (code == null) return;
+      await widget.store.finishPairing(client, code);
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Paired! Your changes now show on the TV.')));
+    } on TvException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('Pair with your TV',
+            style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        const Text(
+            'Open Calendar App on the TV and make sure your phone is on the same Wi-Fi.'),
+        const SizedBox(height: 16),
+        Row(children: [
+          Text('TVs on this Wi-Fi',
+              style: Theme.of(context).textTheme.titleSmall),
+          const Spacer(),
+          if (_searching)
+            const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2))
+          else
+            TextButton.icon(
+                onPressed: _search,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Search again')),
+        ]),
+        if (_found != null && _found!.isEmpty && !_searching)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+                "No TV found yet. Check the TV is showing Calendar App, or type its address below.",
+                style: TextStyle(color: scheme.onSurfaceVariant)),
+          ),
+        for (final tv in _found ?? const <FoundTv>[])
+          Card(
+            child: ListTile(
+              leading: Icon(Icons.tv, color: scheme.primary),
+              title: Text(tv.name),
+              subtitle: Text(tv.host),
+              trailing: FilledButton(
+                  onPressed: _busy ? null : () => _pair(tv.host),
+                  child: const Text('Pair')),
+            ),
+          ),
+        const SizedBox(height: 24),
+        Text('Or enter the TV\'s address',
+            style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _manual,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                  hintText: 'e.g. 10.0.0.45', border: OutlineInputBorder()),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.tonal(
+              onPressed: _busy ? null : () => _pair(_manual.text),
+              child: const Text('Pair')),
+        ]),
+        const SizedBox(height: 8),
+        Text(
+            'On the Streamer: Settings > System > About > Network shows its address.',
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+      ],
+    );
+  }
+}
+
+Future<String?> _askCode(BuildContext context) {
+  final c = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Enter the code on the TV'),
+      content: TextField(
+        controller: c,
+        autofocus: true,
+        maxLength: 4,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 28, letterSpacing: 12),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(
+            onPressed: () => Navigator.pop(ctx, c.text),
+            child: const Text('Pair')),
+      ],
+    ),
+  );
+}
+
+class _PairedView extends StatefulWidget {
+  const _PairedView({required this.store});
+  final PhoneStore store;
+  @override
+  State<_PairedView> createState() => _PairedViewState();
+}
+
+class _PairedViewState extends State<_PairedView> {
+  late final _place = TextEditingController(text: widget.store.data.place);
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final scheme = Theme.of(context).colorScheme;
+    final status = switch (store.link) {
+      Link.connected => 'Connected · changes show on the TV right away',
+      Link.connecting => 'Connecting…',
+      Link.offline => store.pending.isEmpty
+          ? "Can't reach the TV right now"
+          : "Can't reach the TV · ${store.pending.length} change(s) will be sent when it's back",
+      Link.notPaired => 'Not paired',
+    };
+    final resolved = store.data.placeResolved;
+    return RefreshIndicator(
+      onRefresh: store.sync,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(children: [
+                Icon(Icons.tv, size: 40, color: scheme.primary),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(store.tvName,
+                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(status,
+                            style: TextStyle(color: scheme.onSurfaceVariant)),
+                        if (store.host != null)
+                          Text(store.host!,
+                              style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
+                                  fontSize: 12)),
+                      ]),
+                ),
+                IconButton(
+                    tooltip: 'Try again',
+                    onPressed: store.sync,
+                    icon: const Icon(Icons.sync)),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text('Weather', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _place,
+            textCapitalization: TextCapitalization.words,
+            onSubmitted: store.setPlace,
+            decoration: InputDecoration(
+              labelText: 'Town and province',
+              hintText: 'e.g. Guelph, ON',
+              prefixIcon: const Icon(Icons.place_outlined),
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                  icon: const Icon(Icons.check),
+                  onPressed: () => store.setPlace(_place.text)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            store.data.place.isEmpty
+                ? 'Set a town to show daily highs and lows (°C) on the TV.'
+                : resolved.isEmpty
+                    ? 'The TV is looking up "${store.data.place}"…'
+                    : 'Showing weather for $resolved',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 32),
+          OutlinedButton.icon(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Forget this TV?'),
+                content: const Text(
+                    'Events and notes stay on the TV. You can pair again any time.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Cancel')),
+                  FilledButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        store.forgetTv();
+                      },
+                      child: const Text('Forget')),
+                ],
+              ),
+            ),
+            icon: const Icon(Icons.link_off),
+            label: const Text('Forget TV / pair again'),
+          ),
+        ],
+      ),
+    );
+  }
+}
