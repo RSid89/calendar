@@ -1,4 +1,4 @@
-name: Build Android app
+name: Build Calendar App
 
 on:
   push:
@@ -11,6 +11,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      TZ: America/Toronto
     steps:
       - uses: actions/checkout@v4
 
@@ -24,20 +26,38 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android project files
-        run: flutter create --platforms=android --org com.example.tvremote --project-name vizio_remote .
+      - name: Shared code - test
+        working-directory: calendar_core
+        run: |
+          flutter pub get
+          flutter test
 
-      - run: flutter pub get
+      - name: TV app - build
+        working-directory: tv_app
+        run: |
+          flutter create --platforms=android --org com.example.calendarapp --project-name calendar_app_tv .
+          # Default test from flutter create, and files left over from an earlier version.
+          rm -f test/widget_test.dart test/calendar_data_test.dart lib/calendar_data.dart
+          flutter pub get
+          flutter test
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk ../calendar-app-tv.apk
 
-      - run: flutter build apk --release
+      - name: Phone app - build
+        run: |
+          flutter create --platforms=android --org com.example.calendarapp --project-name calendar_app_phone .
+          rm -f test/widget_test.dart lib/vizio_api.dart
+          flutter pub get
+          flutter test
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk calendar-app-phone.apk
 
-      - name: Rename APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk tv-remote.apk
-
-      - name: Publish as a release (easy download on the phone)
+      - name: Publish as a release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: TV Remote build ${{ github.run_number }}
-          files: tv-remote.apk
+          name: Build ${{ github.run_number }}
+          files: |
+            calendar-app-tv.apk
+            calendar-app-phone.apk
           make_latest: true
