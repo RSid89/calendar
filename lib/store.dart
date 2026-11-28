@@ -92,6 +92,32 @@ class PhoneStore extends ChangeNotifier {
 
   // ---- changes ------------------------------------------------------------
 
+  /// Adds a new event, or replaces the event with the same [id] (editing).
+  void saveEvent({
+    String? id,
+    required String title,
+    required DateTime date,
+    DateTime? endDate,
+    TimeOfDayMinutes? start,
+    TimeOfDayMinutes? end,
+    Repeat repeat = Repeat.none,
+    DateTime? repeatUntil,
+  }) {
+    final multi = endDate != null && dateOnly(endDate).isAfter(dateOnly(date));
+    _change(Ops.addEvent(CalendarEvent(
+      id: id ?? _newId(),
+      date: dateOnly(date),
+      endDate: multi ? dateOnly(endDate) : null,
+      title: title,
+      start: start,
+      end: end,
+      repeat: multi ? Repeat.none : repeat,
+      repeatUntil: !multi && repeat != Repeat.none && repeatUntil != null
+          ? dateOnly(repeatUntil)
+          : null,
+    )));
+  }
+
   void addEvent({
     required String title,
     required DateTime date,
@@ -99,13 +125,9 @@ class PhoneStore extends ChangeNotifier {
     TimeOfDayMinutes? end,
     Repeat repeat = Repeat.none,
   }) =>
-      _change(Ops.addEvent(CalendarEvent(
-          id: _newId(),
-          date: dateOnly(date),
-          title: title,
-          start: start,
-          end: end,
-          repeat: repeat)));
+      saveEvent(
+          title: title, date: date, start: start, end: end, repeat: repeat);
+
   void deleteEvent(String id) => _change(Ops.deleteEvent(id));
   void addNote(String text) =>
       _change(Ops.addNote(NoteItem(id: _newId(), text: text)));
@@ -187,7 +209,8 @@ class PhoneStore extends ChangeNotifier {
   // ---- pairing ------------------------------------------------------------
 
   /// Step 1: the TV shows a code. Returns a client to finish with.
-  Future<TvClient> startPairing(String tvHost, {int port = calendarPort}) async {
+  Future<TvClient> startPairing(String tvHost,
+      {int port = calendarPort}) async {
     await requestLocalNetwork();
     final client = TvClient(tvHost.trim(), port: port);
     final info = await client.info();

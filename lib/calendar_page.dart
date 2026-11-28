@@ -49,7 +49,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final dayEvents = eventsOn(store.events, _selected);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showAddEventSheet(context, store, _selected),
+        onPressed: () => showEventSheet(context, store, _selected),
         icon: const Icon(Icons.add),
         label: const Text('Add event'),
       ),
@@ -216,38 +216,78 @@ class _MiniMonth extends StatelessWidget {
   }
 }
 
-/// Bottom sheet for adding an event.
-Future<void> showAddEventSheet(
-    BuildContext context, PhoneStore store, DateTime initialDate) {
+String shortDate(DateTime d) =>
+    '${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d.weekday - 1]} '
+    '${_months[d.month - 1].substring(0, 3)} ${d.day}';
+
+/// Second line under an event in the list, e.g. "Until 6pm · Every Sunday until Dec 13".
+String describeEvent(CalendarEvent e) {
+  if (e.isMultiDay) {
+    final from =
+        '${shortDate(e.date)}${e.start == null ? '' : ' ${e.start!.format()}'}';
+    final to =
+        '${shortDate(e.endDate!)}${e.end == null ? '' : ' ${e.end!.format()}'}';
+    return '$from → $to';
+  }
+  return [
+    if (e.end != null) 'Until ${e.end!.format()}',
+    if (e.repeat == Repeat.weekly)
+      'Every ${longDate(e.date).split(',').first}'
+          '${e.repeatUntil == null ? '' : ' until ${shortDate(e.repeatUntil!)}'}',
+  ].join(' · ');
+}
+
+/// Bottom sheet for adding an event, or editing [existing].
+Future<void> showEventSheet(
+    BuildContext context, PhoneStore store, DateTime initialDate,
+    {CalendarEvent? existing}) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => AddEventSheet(store: store, initialDate: initialDate),
+    builder: (_) =>
+        EventSheet(store: store, initialDate: initialDate, existing: existing),
   );
 }
 
-class AddEventSheet extends StatefulWidget {
-  const AddEventSheet(
+class EventSheet extends StatefulWidget {
+  const EventSheet(
       {super.key,
       required this.store,
       required this.initialDate,
+      this.existing,
       this.initialTitle = ''});
   final PhoneStore store;
   final DateTime initialDate;
+  final CalendarEvent? existing;
   final String initialTitle;
   @override
-  State<AddEventSheet> createState() => _AddEventSheetState();
+  State<EventSheet> createState() => _EventSheetState();
 }
 
-class _AddEventSheetState extends State<AddEventSheet> {
-  late final _title = TextEditingController(text: widget.initialTitle);
-  late DateTime _date = widget.initialDate;
-  TimeOfDay? _start, _end;
-  bool _weekly = false;
+class _EventSheetState extends State<EventSheet> {
+  late final CalendarEvent? _e = widget.existing;
+  late final _title =
+      TextEditingController(text: _e?.title ?? widget.initialTitle);
+  late DateTime _date = _e?.date ?? widget.initialDate;
+  late DateTime? _endDate = _e?.endDate;
+  late TimeOfDay? _start = _toTod(_e?.start), _end = _toTod(_e?.end);
+  late bool _weekly = _e?.repeat == Repeat.weekly;
+  late DateTime? _repeatUntil = _e?.repeatUntil;
 
+  static TimeOfDay? _toTod(TimeOfDayMinutes? t) =>
+      t == null ? null : TimeOfDay(hour: t.hour, minute: t.minute);
   TimeOfDayMinutes? _conv(TimeOfDay? t) =>
       t == null ? null : TimeOfDayMinutes.hm(t.hour, t.minute);
+
+  bool get _multiDay => _endDate != null && _endDate!.isAfter(_date);
+
+  Future<DateTime?> _pickDate(DateTime initial, {DateTime? first}) =>
+      showDatePicker(
+          context: context,
+          initialDate: initial,
+          firstDate: first ?? DateTime(initial.year - 1),
+          lastDate: DateTime(initial.year + 3));
 
   Future<void> _pickTime(bool start) async {
     final t = await showTimePicker(
@@ -259,82 +299,148 @@ class _AddEventSheetState extends State<AddEventSheet> {
     if (t != null) setState(() => start ? _start = t : _end = t);
   }
 
+  void _save() {
+    if (_title.text.trim().isEmpty) return;
+    widget.store.saveEvent(
+      id: _e?.id,
+      title: _title.text.trim(),
+      date: _date,
+      endDate: _multiDay ? _endDate : null,
+      start: _conv(_start),
+      end: _conv(_end),
+      repeat: _weekly ? Repeat.weekly : Repeat.none,
+      repeatUntil: _repeatUntil,
+    );
+    Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     String fmt(TimeOfDay? t) =>
         t == null ? 'None' : TimeOfDayMinutes.hm(t.hour, t.minute).format();
+    Widget clear(VoidCallback onTap) => IconButton(
+        tooltip: 'Clear',
+        icon: const Icon(Icons.close, size: 18),
+        onPressed: onTap);
     return Padding(
       padding: EdgeInsets.fromLTRB(
           20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Add to the TV calendar',
-              style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _title,
-            autofocus: widget.initialTitle.isEmpty,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-                labelText: 'What',
-                hintText: 'e.g. Dentist',
-                border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 8),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.event),
-            title: const Text('Date'),
-            trailing: Text(longDate(_date)),
-            onTap: () async {
-              final d = await showDatePicker(
-                  context: context,
-                  initialDate: _date,
-                  firstDate: DateTime(_date.year - 1),
-                  lastDate: DateTime(_date.year + 3));
-              if (d != null) setState(() => _date = d);
-            },
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.schedule),
-            title: const Text('Starts'),
-            trailing: Text(fmt(_start)),
-            onTap: () => _pickTime(true),
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.schedule_outlined),
-            title: const Text('Ends'),
-            trailing: Text(fmt(_end)),
-            onTap: () => _pickTime(false),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            secondary: const Icon(Icons.repeat),
-            title: const Text('Repeat every week'),
-            value: _weekly,
-            onChanged: (v) => setState(() => _weekly = v),
-          ),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: () {
-              if (_title.text.trim().isEmpty) return;
-              widget.store.addEvent(
-                title: _title.text.trim(),
-                date: _date,
-                start: _conv(_start),
-                end: _conv(_end),
-                repeat: _weekly ? Repeat.weekly : Repeat.none,
-              );
-              Navigator.pop(context);
-            },
-            child: const Padding(
-                padding: EdgeInsets.all(12), child: Text('Add to calendar')),
-          ),
-        ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(_e == null ? 'Add to the TV calendar' : 'Edit event',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _title,
+              autofocus: _e == null && widget.initialTitle.isEmpty,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                  labelText: 'What',
+                  hintText: 'e.g. Dentist',
+                  border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.event),
+              title: Text(_multiDay ? 'From' : 'Date'),
+              trailing: Text(longDate(_date)),
+              onTap: () async {
+                final d = await _pickDate(_date);
+                if (d == null) return;
+                setState(() {
+                  _date = d;
+                  if (_endDate != null && !_endDate!.isAfter(d))
+                    _endDate = null;
+                });
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.date_range),
+              title: const Text('To'),
+              subtitle: const Text('For trips and other multi-day entries'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(_multiDay ? longDate(_endDate!) : 'Same day'),
+                if (_multiDay) clear(() => setState(() => _endDate = null)),
+              ]),
+              onTap: () async {
+                final d = await _pickDate(
+                    _endDate ?? _date.add(const Duration(days: 1)),
+                    first: _date);
+                if (d != null) setState(() => _endDate = d);
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule),
+              title: Text(_multiDay ? 'Starts (first day)' : 'Starts'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(fmt(_start)),
+                if (_start != null) clear(() => setState(() => _start = null)),
+              ]),
+              onTap: () => _pickTime(true),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule_outlined),
+              title: Text(_multiDay ? 'Ends (last day)' : 'Ends'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(fmt(_end)),
+                if (_end != null) clear(() => setState(() => _end = null)),
+              ]),
+              onTap: () => _pickTime(false),
+            ),
+            if (!_multiDay) ...[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.repeat),
+                title: const Text('Repeat every week'),
+                value: _weekly,
+                onChanged: (v) => setState(() => _weekly = v),
+              ),
+              if (_weekly)
+                ListTile(
+                  contentPadding: const EdgeInsets.only(left: 40),
+                  title: const Text('Repeat until'),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(_repeatUntil == null
+                        ? 'No end date'
+                        : longDate(_repeatUntil!)),
+                    if (_repeatUntil != null)
+                      clear(() => setState(() => _repeatUntil = null)),
+                  ]),
+                  onTap: () async {
+                    final d = await _pickDate(
+                        _repeatUntil ?? _date.add(const Duration(days: 28)),
+                        first: _date);
+                    if (d != null) setState(() => _repeatUntil = d);
+                  },
+                ),
+            ],
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: _save,
+              child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(_e == null ? 'Add to calendar' : 'Save changes')),
+            ),
+            if (_e != null)
+              TextButton.icon(
+                onPressed: () {
+                  widget.store.deleteEvent(_e.id);
+                  Navigator.pop(context);
+                },
+                icon: const Icon(Icons.delete_outline),
+                label: Text(_e.repeat == Repeat.weekly
+                    ? 'Delete (every week)'
+                    : 'Delete'),
+              ),
+          ],
+        ),
       ),
     );
   }

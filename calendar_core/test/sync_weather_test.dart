@@ -71,4 +71,36 @@ void main() {
     expect((d.high, d.low, d.sky), (2, -4, Sky.cloudy));
     expect(f.days.containsKey(DateTime(2026, 11, 29)), isFalse); // missing low
   });
+
+  test('repeat until and multi-day events', () {
+    final swim = CalendarEvent(
+        id: 's',
+        date: DateTime(2026, 11, 29),
+        title: 'Swimming',
+        repeat: Repeat.weekly,
+        repeatUntil: DateTime(2026, 12, 13));
+    expect(swim.occursOn(DateTime(2026, 12, 13)), isTrue);
+    expect(swim.occursOn(DateTime(2026, 12, 20)), isFalse);
+    expect(swim.occursOn(DateTime(2026, 12, 14)), isFalse); // a Monday
+
+    final trip = CalendarEvent(
+        id: 't',
+        date: DateTime(2026, 12, 21),
+        endDate: DateTime(2026, 12, 27),
+        title: 'Winnipeg',
+        start: const TimeOfDayMinutes.hm(8, 35),
+        end: const TimeOfDayMinutes.hm(14, 42));
+    expect(trip.isMultiDay, isTrue);
+    expect([for (var d = 20; d <= 28; d++) trip.occursOn(DateTime(2026, 12, d))],
+        [false, true, true, true, true, true, true, true, false]);
+    expect(trip.barLabel, '8:35am Winnipeg');
+
+    final back = CalendarEvent.fromJson(trip.toJson());
+    expect((back.endDate, back.repeatUntil), (DateTime(2026, 12, 27), null));
+    expect(CalendarEvent.fromJson(swim.toJson()).repeatUntil, DateTime(2026, 12, 13));
+
+    final all = [swim, trip, CalendarEvent(id: 'x', date: DateTime(2026, 12, 27), title: 'Brunch')];
+    expect(eventsOn(all, DateTime(2026, 12, 27)).map((e) => e.title), ['Winnipeg', 'Brunch']);
+    expect(singleDayEventsOn(all, DateTime(2026, 12, 27)).map((e) => e.title), ['Brunch']);
+  });
 }

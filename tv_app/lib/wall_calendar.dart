@@ -197,6 +197,51 @@ class _WeekdayBar extends StatelessWidget {
   }
 }
 
+const _eventFont = 12.0;
+const _minScale = 0.72; // smallest text size, relative to normal, before cutting off
+
+/// How many lines [text] needs in a cell [width] wide at text size [scale].
+int _linesNeeded(String text, double width, double scale) {
+  if (text.isEmpty || width <= 0) return 0;
+  final tp = TextPainter(
+    text: TextSpan(text: text, style: TextStyle(fontSize: _eventFont * scale)),
+    textDirection: TextDirection.ltr,
+    strutStyle: StrutStyle(
+        fontSize: _eventFont * scale,
+        height: _lineHeight / _eventFont,
+        forceStrutHeight: true),
+  )..layout(maxWidth: width);
+  final n = tp.computeLineMetrics().length;
+  tp.dispose();
+  return n;
+}
+
+/// Splits [total] height between week rows: busy weeks get taller, quiet
+/// weeks give up space, nobody goes below [minH].
+List<double> allocateRowHeights(List<double> wanted, double total, double minH) {
+  final n = wanted.length;
+  if (n == 0) return const [];
+  final want = [for (final w in wanted) w < minH ? minH : w];
+  final sum = want.fold<double>(0, (a, b) => a + b);
+  if (sum <= total) {
+    final extra = (total - sum) / n;
+    return [for (final w in want) w + extra];
+  }
+  final rest = total - n * minH;
+  if (rest <= 0) return List.filled(n, total / n);
+  final over = sum - n * minH;
+  return [for (final w in want) minH + (w - minH) * rest / over];
+}
+
+/// A multi-day event's piece within one week row.
+class _Bar {
+  _Bar(this.event, this.startCol, this.endCol, this.startsHere, this.endsHere);
+  final CalendarEvent event;
+  final int startCol, endCol;
+  final bool startsHere, endsHere;
+  int lane = 0;
+}
+
 class _MonthGrid extends StatelessWidget {
   const _MonthGrid(
       {required this.month,
@@ -215,35 +260,150 @@ class _MonthGrid extends StatelessWidget {
     final weeks = ((leading + total) / 7).ceil();
     final today = dateOnly(now);
     final holidays = holidaysFor(month.year);
+    final multiDay = events.where((e) => e.isMultiDay).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
 
-    return Column(
-      children: [
+    DateTime? dayAt(int w, int c) {
+      final n = w * 7 + c - leading + 1;
+      return n < 1 || n > total ? null : DateTime(month.year, month.month, n);
+    }
+
+    return LayoutBuilder(builder: (context, box) {
+      final cellW = box.maxWidth / 7;
+      final textW = cellW - 11;
+      final rows = <({List<_Bar> bars, int lanes, List<String> texts})>[];
+      final wanted = <double>[];
+
+      for (var w = 0; w < weeks; w++) {
+        // Multi-day bars in this week, stacked into lanes.
+        final cols = [for (var c = 0; c < 7; c++) dayAt(w, c)];
+        final firstCol = cols.indexWhere((d) => d != null);
+        final lastCol = cols.lastIndexWhere((d) => d != null);
+        final bars = <_Bar>[];
+        for (final e in multiDay) {
+          final inWeek = [
+            for (var c = firstCol; c <= lastCol; c++)
+              if (e.occursOn(cols[c]!)) c
+          ];
+          if (inWeek.isEmpty) continue;
+          bars.add(_Bar(e, inWeek.first, inWeek.last, cols[inWeek.first] == e.date,
+              cols[inWeek.last] == e.endDate));
+        }
+        final laneEnds = <int>[];
+        for (final b in bars) {
+          var lane = laneEnds.indexWhere((end) => end < b.startCol);
+          if (lane < 0) {
+            lane = laneEnds.length;
+            laneEnds.add(b.endCol);
+          } else {
+            laneEnds[lane] = b.endCol;
+          }
+          b.lane = lane;
+        }
+
+        final texts = [
+          for (final d in cols)
+            d == null ? '' : [for (final e in singleDayEventsOn(events, d)) e.label].join('\n')
+        ];
+        var maxLines = 0;
+        for (var c = 0; c < 7; c++) {
+          final l = _linesNeeded(texts[c], textW, 1);
+          if (l > maxLines) maxLines = l;
+        }
+        final hasHoliday = cols.any((d) => d != null && holidays.containsKey(d));
+        wanted.add(_numberRow +
+            (laneEnds.length + maxLines.clamp(2, 99)) * _lineHeight +
+            (hasHoliday ? _holidayRow : 4) +
+            4);
+        rows.add((bars: bars, lanes: laneEnds.length, texts: texts));
+      }
+
+      final heights = allocateRowHeights(
+          wanted, box.maxHeight, _numberRow + 2 * _lineHeight + _holidayRow);
+
+      return Column(children: [
         for (var w = 0; w < weeks; w++)
+          SizedBox(
+            height: heights[w],
+            child: Stack(children: [
+              Positioned.fill(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var c = 0; c < 7; c++)
+                      Expanded(child: () {
+                        final day = dayAt(w, c);
+                        if (day == null) return const _EmptyCell();
+                        return _DayCell(
+                          day: day,
+                          isToday: day == today,
+                          isPast: day.isBefore(today),
+                          eventsText: rows[w].texts[c],
+                          lanes: rows[w].lanes,
+                          weather: weather[day],
+                          holiday: holidays[day],
+                          moon: moonPhaseOn(day),
+                        );
+                      }()),
+                  ],
+                ),
+              ),
+              for (final b in rows[w].bars)
+                Positioned(
+                  left: b.startCol * cellW + (b.startsHere ? 4 : 0),
+                  width: (b.endCol - b.startCol + 1) * cellW -
+                      (b.startsHere ? 4 : 0) -
+                      (b.endsHere ? 4 : 0),
+                  top: _numberRow + b.lane * _lineHeight + 1,
+                  height: _lineHeight - 2,
+                  child: _MultiDayBar(bar: b, past: b.event.endDate!.isBefore(today)),
+                ),
+            ]),
+          ),
+      ]);
+    });
+  }
+}
+
+/// A trip or other multi-day entry: a tinted band with an arrow at its end.
+class _MultiDayBar extends StatelessWidget {
+  const _MultiDayBar({required this.bar, required this.past});
+  final _Bar bar;
+  final bool past;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = bar.event;
+    const r = Radius.circular(4);
+    return Opacity(
+      opacity: past ? 0.6 : 1,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        decoration: BoxDecoration(
+          color: const Color(0x262F8FDB),
+          borderRadius: BorderRadius.horizontal(
+              left: bar.startsHere ? r : Radius.zero,
+              right: bar.endsHere ? r : Radius.zero),
+          border: bar.startsHere
+              ? const Border(left: BorderSide(color: _barBlue, width: 3))
+              : null,
+        ),
+        child: Row(children: [
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var c = 0; c < 7; c++)
-                  Expanded(child: () {
-                    final dayNum = w * 7 + c - leading + 1;
-                    if (dayNum < 1 || dayNum > total) {
-                      return const _EmptyCell();
-                    }
-                    final day = DateTime(month.year, month.month, dayNum);
-                    return _DayCell(
-                      day: day,
-                      isToday: day == today,
-                      isPast: day.isBefore(today),
-                      events: [for (final e in eventsOn(events, day)) e.label],
-                      weather: weather[day],
-                      holiday: holidays[day],
-                      moon: moonPhaseOn(day),
-                    );
-                  }()),
-              ],
+            child: Text(
+              bar.startsHere ? e.barLabel : '… ${e.title}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: _ink, fontSize: 11.5, height: 1.1),
             ),
           ),
-      ],
+          if (bar.endsHere && e.end != null)
+            Text(e.end!.format(),
+                style: const TextStyle(color: _ink, fontSize: 11.5, height: 1.1)),
+          Icon(bar.endsHere ? Icons.arrow_forward : Icons.east,
+              size: 13, color: bar.endsHere ? _barBlue : const Color(0x992F8FDB)),
+        ]),
+      ),
     );
   }
 }
@@ -267,7 +427,8 @@ class _DayCell extends StatelessWidget {
     required this.day,
     required this.isToday,
     required this.isPast,
-    required this.events,
+    required this.eventsText,
+    required this.lanes,
     required this.holiday,
     required this.moon,
     this.weather,
@@ -275,7 +436,8 @@ class _DayCell extends StatelessWidget {
 
   final DateTime day;
   final bool isToday, isPast;
-  final List<String> events;
+  final String eventsText; // one event per line
+  final int lanes; // rows used by multi-day bars in this week
   final String? holiday;
   final MoonPhase? moon;
   final DayWeather? weather;
@@ -291,10 +453,18 @@ class _DayCell extends StatelessWidget {
           ? BoxDecoration(border: Border.all(color: _barBlue, width: 2.5))
           : null,
       child: LayoutBuilder(builder: (context, box) {
-        final room = box.maxHeight - _numberRow - (holiday != null ? _holidayRow : 2);
-        final capacity = (room / _lineHeight).floor().clamp(1, 99);
+        final top = _numberRow + lanes * _lineHeight;
+        final room = box.maxHeight - top - (holiday != null ? _holidayRow : 2);
+        // Shrink the text a little before anything gets cut off.
+        var scale = 1.0;
+        while (scale > _minScale &&
+            _linesNeeded(eventsText, box.maxWidth - 11, scale) * _lineHeight * scale > room) {
+          scale -= 0.04;
+        }
+        final line = _lineHeight * scale;
+        final capacity = (room / line).floor().clamp(1, 99);
         return CustomPaint(
-          painter: _RuledPainter(top: _numberRow),
+          painter: _RuledPainter(top: _numberRow, lanes: lanes, spacing: line),
           foregroundPainter: isPast ? _CrossOutPainter() : null,
           child: Stack(
             children: [
@@ -339,14 +509,16 @@ class _DayCell extends StatelessWidget {
               Positioned(
                 left: 7,
                 right: 4,
-                top: _numberRow + 1,
+                top: top + 1,
                 child: Text(
-                  events.join('\n'),
+                  eventsText,
                   maxLines: capacity,
                   overflow: TextOverflow.ellipsis,
-                  strutStyle: const StrutStyle(
-                      fontSize: 12, height: _lineHeight / 12, forceStrutHeight: true),
-                  style: const TextStyle(color: _ink, fontSize: 12),
+                  strutStyle: StrutStyle(
+                      fontSize: _eventFont * scale,
+                      height: _lineHeight / _eventFont,
+                      forceStrutHeight: true),
+                  style: TextStyle(color: _ink, fontSize: _eventFont * scale),
                 ),
               ),
               if (holiday != null)
@@ -371,21 +543,27 @@ class _DayCell extends StatelessWidget {
 
 /// Faint horizontal lines like the ruled boxes on the paper calendar.
 class _RuledPainter extends CustomPainter {
-  _RuledPainter({required this.top});
-  final double top;
+  _RuledPainter({required this.top, this.lanes = 0, this.spacing = _lineHeight});
+  final double top, spacing;
+  final int lanes;
 
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
       ..color = _ruled
       ..strokeWidth = 0.6;
-    for (var y = top + _lineHeight; y < size.height - 4; y += _lineHeight) {
+    final textTop = top + lanes * _lineHeight;
+    for (var y = top + _lineHeight; y <= textTop; y += _lineHeight) {
+      canvas.drawLine(Offset(4, y), Offset(size.width - 4, y), p);
+    }
+    for (var y = textTop + spacing; y < size.height - 4; y += spacing) {
       canvas.drawLine(Offset(4, y), Offset(size.width - 4, y), p);
     }
   }
 
   @override
-  bool shouldRepaint(_RuledPainter old) => old.top != top;
+  bool shouldRepaint(_RuledPainter old) =>
+      old.top != top || old.lanes != lanes || old.spacing != spacing;
 }
 
 /// The pencil slash through days that are over.

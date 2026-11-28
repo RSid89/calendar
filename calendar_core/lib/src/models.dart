@@ -2,6 +2,13 @@
 library;
 
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+String _ymd(DateTime d) => '${d.year}-${d.month}-${d.day}';
+DateTime? _parseYmd(Object? s) {
+  if (s is! String || s.isEmpty) return null;
+  final p = s.split('-').map(int.parse).toList();
+  return DateTime(p[0], p[1], p[2]);
+}
 int daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;
 
 enum Repeat { none, weekly }
@@ -30,17 +37,30 @@ class CalendarEvent {
     this.start,
     this.end,
     this.repeat = Repeat.none,
+    this.endDate,
+    this.repeatUntil,
   });
 
   final String id;
   final DateTime date; // first (or only) day, date only
   final String title;
-  final TimeOfDayMinutes? start, end;
+  final TimeOfDayMinutes? start; // on the first day
+  final TimeOfDayMinutes? end; // on the last day
   final Repeat repeat;
+
+  /// Last day of a multi-day event (inclusive); null for a one-day event.
+  final DateTime? endDate;
+
+  /// Last day a repeating event can happen (inclusive); null = no end.
+  final DateTime? repeatUntil;
+
+  bool get isMultiDay => endDate != null && endDate!.isAfter(date);
 
   bool occursOn(DateTime day) {
     final d = dateOnly(day);
     if (d.isBefore(date)) return false;
+    if (isMultiDay) return !d.isAfter(endDate!);
+    if (repeatUntil != null && d.isAfter(repeatUntil!)) return false;
     return switch (repeat) {
       Repeat.none => d == date,
       Repeat.weekly => d.weekday == date.weekday,
@@ -56,33 +76,42 @@ class CalendarEvent {
     return '${s.format(suffix: !sameHalf)}–${e.format()} $title';
   }
 
+  /// Text at the start of a multi-day bar, e.g. "8:35am Winnipeg".
+  String get barLabel => start == null ? title : '${start!.format()} $title';
+
   Map<String, Object?> toJson() => {
         'id': id,
-        'date': '${date.year}-${date.month}-${date.day}',
+        'date': _ymd(date),
         'title': title,
         'start': start?.minutes,
         'end': end?.minutes,
         'repeat': repeat.name,
+        'endDate': endDate == null ? null : _ymd(endDate!),
+        'repeatUntil': repeatUntil == null ? null : _ymd(repeatUntil!),
       };
 
-  factory CalendarEvent.fromJson(Map<String, Object?> j) {
-    final p = (j['date'] as String).split('-').map(int.parse).toList();
-    return CalendarEvent(
-      id: j['id'] as String,
-      date: DateTime(p[0], p[1], p[2]),
-      title: j['title'] as String,
-      start: j['start'] == null ? null : TimeOfDayMinutes(j['start'] as int),
-      end: j['end'] == null ? null : TimeOfDayMinutes(j['end'] as int),
-      repeat: Repeat.values.byName(j['repeat'] as String? ?? 'none'),
-    );
-  }
+  factory CalendarEvent.fromJson(Map<String, Object?> j) => CalendarEvent(
+        id: j['id'] as String,
+        date: _parseYmd(j['date'])!,
+        title: j['title'] as String,
+        start: j['start'] == null ? null : TimeOfDayMinutes(j['start'] as int),
+        end: j['end'] == null ? null : TimeOfDayMinutes(j['end'] as int),
+        repeat: Repeat.values.byName(j['repeat'] as String? ?? 'none'),
+        endDate: _parseYmd(j['endDate']),
+        repeatUntil: _parseYmd(j['repeatUntil']),
+      );
 }
 
+/// Everything on [day], multi-day events first, then by start time.
 List<CalendarEvent> eventsOn(List<CalendarEvent> all, DateTime day) {
-  final list = all.where((e) => e.occursOn(day)).toList()
-    ..sort((a, b) => (a.start?.minutes ?? -1).compareTo(b.start?.minutes ?? -1));
-  return list;
+  int key(CalendarEvent e) => e.isMultiDay ? -2 : (e.start?.minutes ?? -1);
+  return all.where((e) => e.occursOn(day)).toList()
+    ..sort((a, b) => key(a).compareTo(key(b)));
 }
+
+/// One-day events on [day] (multi-day events are drawn as bars instead).
+List<CalendarEvent> singleDayEventsOn(List<CalendarEvent> all, DateTime day) =>
+    eventsOn(all, day).where((e) => !e.isMultiDay).toList();
 
 class NoteItem {
   const NoteItem({required this.id, required this.text, this.done = false});
