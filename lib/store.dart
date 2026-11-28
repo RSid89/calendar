@@ -139,6 +139,7 @@ class PhoneStore extends ChangeNotifier {
   void deleteNote(String id) => _change(Ops.deleteNote(id));
   void clearDone() => _change(Ops.clearDoneNotes());
   void setPlace(String place) => _change(Ops.setPlace(place));
+  void setKeepAwake(bool on) => _change(Ops.setKeepAwake(on));
 
   void _change(Map<String, Object?> op) {
     applyOp(data, op);

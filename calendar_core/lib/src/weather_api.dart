@@ -4,24 +4,35 @@ library;
 import 'models.dart';
 
 const _provinces = {
-  'AB': 'Alberta', 'BC': 'British Columbia', 'MB': 'Manitoba',
-  'NB': 'New Brunswick', 'NL': 'Newfoundland and Labrador',
-  'NS': 'Nova Scotia', 'NT': 'Northwest Territories', 'NU': 'Nunavut',
-  'ON': 'Ontario', 'PE': 'Prince Edward Island', 'QC': 'Quebec',
-  'SK': 'Saskatchewan', 'YT': 'Yukon',
+  'AB': 'Alberta',
+  'BC': 'British Columbia',
+  'MB': 'Manitoba',
+  'NB': 'New Brunswick',
+  'NL': 'Newfoundland and Labrador',
+  'NS': 'Nova Scotia',
+  'NT': 'Northwest Territories',
+  'NU': 'Nunavut',
+  'ON': 'Ontario',
+  'PE': 'Prince Edward Island',
+  'QC': 'Quebec',
+  'SK': 'Saskatchewan',
+  'YT': 'Yukon',
 };
 
 /// Splits "Guelph, ON" into ("Guelph", "Ontario").
 (String, String?) splitPlace(String place) {
-  final parts = place.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+  final parts =
+      place.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
   if (parts.isEmpty) return ('', null);
   if (parts.length == 1) return (parts.first, null);
   final region = parts[1];
   return (parts.first, _provinces[region.toUpperCase()] ?? region);
 }
 
-Uri geocodeUrl(String town) => Uri.https('geocoding-api.open-meteo.com',
-    '/v1/search', {'name': town, 'count': '10', 'language': 'en', 'format': 'json'});
+Uri geocodeUrl(String town) => Uri.https(
+    'geocoding-api.open-meteo.com',
+    '/v1/search',
+    {'name': town, 'count': '10', 'language': 'en', 'format': 'json'});
 
 class Place {
   const Place(this.label, this.latitude, this.longitude);
@@ -79,7 +90,8 @@ Forecast parseForecast(Map<String, Object?> json) {
   final codes = (daily['weather_code'] as List?) ?? const [];
   final days = <DateTime, DayWeather>{};
   for (var i = 0; i < times.length; i++) {
-    if (i >= hi.length || i >= lo.length || hi[i] == null || lo[i] == null) continue;
+    if (i >= hi.length || i >= lo.length || hi[i] == null || lo[i] == null)
+      continue;
     final p = (times[i] as String).split('-').map(int.parse).toList();
     days[DateTime(p[0], p[1], p[2])] = DayWeather(
       high: (hi[i] as num).round(),

@@ -13,22 +13,33 @@ import 'weather_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Keep the TV from switching to its screensaver while the calendar is open.
-  WakelockPlus.enable().catchError((_) {});
   final store = await TvStore.load();
+  // Keep the screen on, or let the Streamer's screensaver come on over the
+  // calendar; chosen in the phone app.
+  void applyScreen() =>
+      WakelockPlus.toggle(enable: store.data.keepAwake).catchError((_) {});
+  applyScreen();
+  store.addListener(applyScreen);
   final server = CalendarServer(store);
   await server.start();
   // Announce the TV so the phone app can find it without typing an address.
   unawaited(nsd
       .register(const nsd.Service(
-          name: 'Calendar App TV', type: calendarServiceType, port: calendarPort))
-      .then<void>((_) {}, onError: (Object e) => debugPrint('mDNS registration failed: $e')));
-  runApp(CalendarApp(store: store, server: server, weather: WeatherService(store)));
+          name: 'Calendar App TV',
+          type: calendarServiceType,
+          port: calendarPort))
+      .then<void>((_) {},
+          onError: (Object e) => debugPrint('mDNS registration failed: $e')));
+  runApp(CalendarApp(
+      store: store, server: server, weather: WeatherService(store)));
 }
 
 class CalendarApp extends StatelessWidget {
   const CalendarApp(
-      {super.key, required this.store, required this.server, required this.weather});
+      {super.key,
+      required this.store,
+      required this.server,
+      required this.weather});
   final TvStore store;
   final CalendarServer server;
   final WeatherService weather;
@@ -45,7 +56,10 @@ class CalendarApp extends StatelessWidget {
 /// back to today, and after two idle minutes it returns to today by itself.
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen(
-      {super.key, required this.store, required this.server, required this.weather});
+      {super.key,
+      required this.store,
+      required this.server,
+      required this.weather});
   final TvStore store;
   final CalendarServer server;
   final WeatherService weather;
@@ -90,7 +104,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
       _showMonth(_monthOffset + 1);
     } else if (key == LogicalKeyboardKey.arrowLeft) {
       _showMonth(_monthOffset - 1);
-    } else if (key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.enter) {
+    } else if (key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter) {
       _showMonth(0);
     } else {
       return KeyEventResult.ignored;

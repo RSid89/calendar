@@ -23,8 +23,10 @@ class CalendarServer {
 
   int get port => _server?.port ?? 0;
 
-  Future<void> start({int port = calendarPort, InternetAddress? address}) async {
-    _server = await HttpServer.bind(address ?? InternetAddress.anyIPv4, port, shared: true);
+  Future<void> start(
+      {int port = calendarPort, InternetAddress? address}) async {
+    _server = await HttpServer.bind(address ?? InternetAddress.anyIPv4, port,
+        shared: true);
     _server!.listen((r) => _handle(r).catchError((Object e) {
           debugPrint('request failed: $e');
         }));
@@ -39,26 +41,35 @@ class CalendarServer {
     final path = req.uri.path, method = req.method;
     try {
       if (method == 'GET' && path == '/info') {
-        return await _send(req, 200, {'app': 'calendar-app', 'name': name, 'protocol': calendarProtocol});
+        return await _send(req, 200, {
+          'app': 'calendar-app',
+          'name': name,
+          'protocol': calendarProtocol
+        });
       }
       if (method == 'POST' && path == '/pair/start') {
         _wrongTries = 0;
         pairingCode.value = (1000 + Random.secure().nextInt(9000)).toString();
         _pairTimer?.cancel();
-        _pairTimer = Timer(const Duration(minutes: 2), () => pairingCode.value = null);
+        _pairTimer =
+            Timer(const Duration(minutes: 2), () => pairingCode.value = null);
         return await _send(req, 200, {'ok': true});
       }
       if (method == 'POST' && path == '/pair/finish') {
         final body = await _body(req);
         final code = pairingCode.value;
-        if (code == null) return await _send(req, 400, {'error': 'Pairing timed out. Start again.'});
+        if (code == null)
+          return await _send(
+              req, 400, {'error': 'Pairing timed out. Start again.'});
         if (body['code'] != code) {
           if (++_wrongTries >= 5) pairingCode.value = null;
-          return await _send(req, 403, {'error': 'That code is wrong. Check the TV and try again.'});
+          return await _send(req, 403,
+              {'error': 'That code is wrong. Check the TV and try again.'});
         }
         pairingCode.value = null;
         _pairTimer?.cancel();
-        final token = await store.addPhone((body['device'] as String?) ?? 'Phone');
+        final token =
+            await store.addPhone((body['device'] as String?) ?? 'Phone');
         return await _send(req, 200, {'token': token});
       }
 
@@ -89,7 +100,8 @@ class CalendarServer {
     return (jsonDecode(text) as Map).cast<String, Object?>();
   }
 
-  Future<void> _send(HttpRequest req, int status, Map<String, Object?> json) async {
+  Future<void> _send(
+      HttpRequest req, int status, Map<String, Object?> json) async {
     final bytes = utf8.encode(jsonEncode(json));
     req.response
       ..statusCode = status

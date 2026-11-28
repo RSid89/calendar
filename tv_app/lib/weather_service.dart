@@ -34,15 +34,18 @@ class WeatherService extends ChangeNotifier {
         await store.setResolvedPlace(place);
         if (place == null) return;
       }
-      forecast = parseForecast(await _getJson(forecastUrl(d.latitude!, d.longitude!)));
+      forecast =
+          parseForecast(await _getJson(forecastUrl(d.latitude!, d.longitude!)));
       notifyListeners();
     } catch (e) {
-      debugPrint('weather refresh failed: $e'); // keep showing the last forecast
+      debugPrint(
+          'weather refresh failed: $e'); // keep showing the last forecast
     }
   }
 
   Future<Map<String, Object?>> _getJson(Uri url) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
     try {
       final res = await (await client.getUrl(url)).close();
       final text = await res.transform(utf8.decoder).join();

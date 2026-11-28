@@ -23,6 +23,7 @@ class CalendarData {
     this.placeResolved = '',
     this.latitude,
     this.longitude,
+    this.keepAwake = true,
   })  : events = events ?? [],
         notes = notes ?? [];
 
@@ -32,6 +33,10 @@ class CalendarData {
   String placeResolved; // what the TV found, e.g. "Guelph, Ontario, Canada"
   double? latitude, longitude;
 
+  /// true: the calendar stays on screen. false: the Streamer's screensaver
+  /// (Ambient mode) may come on over it after the Streamer's idle time.
+  bool keepAwake;
+
   Map<String, Object?> toJson() => {
         'events': [for (final e in events) e.toJson()],
         'notes': [for (final n in notes) n.toJson()],
@@ -39,6 +44,7 @@ class CalendarData {
         'placeResolved': placeResolved,
         'latitude': latitude,
         'longitude': longitude,
+        'keepAwake': keepAwake,
       };
 
   factory CalendarData.fromJson(Map<String, Object?> j) => CalendarData(
@@ -54,6 +60,7 @@ class CalendarData {
         placeResolved: j['placeResolved'] as String? ?? '',
         latitude: (j['latitude'] as num?)?.toDouble(),
         longitude: (j['longitude'] as num?)?.toDouble(),
+        keepAwake: j['keepAwake'] as bool? ?? true,
       );
 }
 
@@ -72,6 +79,8 @@ abstract final class Ops {
   static Map<String, Object?> clearDoneNotes() => {'op': 'clearDoneNotes'};
   static Map<String, Object?> setPlace(String place) =>
       {'op': 'setPlace', 'place': place};
+  static Map<String, Object?> setKeepAwake(bool on) =>
+      {'op': 'setKeepAwake', 'on': on};
 }
 
 /// Applies one change. Unknown or stale changes are ignored, so replaying a
@@ -94,6 +103,8 @@ bool applyOp(CalendarData d, Map<String, Object?> op) {
       d.notes.removeWhere((x) => x.id == op['id']);
     case 'clearDoneNotes':
       d.notes.removeWhere((x) => x.done);
+    case 'setKeepAwake':
+      d.keepAwake = op['on'] != false;
     case 'setPlace':
       final p = (op['place'] as String? ?? '').trim();
       if (p == d.place) return false;

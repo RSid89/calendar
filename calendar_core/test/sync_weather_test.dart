@@ -26,6 +26,9 @@ void main() {
     expect(back.events.single.occursOn(DateTime(2026, 12, 10)), isTrue);
     expect(back.notes.map((n) => '${n.text}:${n.done}'), ['Milk:true', 'Eggs:false']);
     expect(back.place, 'Guelph, ON');
+    expect(back.keepAwake, isTrue);
+    applyOp(back, Ops.setKeepAwake(false));
+    expect(CalendarData.fromJson(back.toJson()).keepAwake, isFalse);
     applyOp(back, Ops.clearDoneNotes());
     expect(back.notes.map((n) => n.text), ['Eggs']);
   });

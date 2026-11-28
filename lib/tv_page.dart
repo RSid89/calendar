@@ -242,7 +242,19 @@ class _PairedViewState extends State<_PairedView> {
                     : 'Showing weather for $resolved',
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 24),
+          Text('Screen', style: Theme.of(context).textTheme.titleMedium),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.wb_twilight),
+            title: const Text('Keep the calendar on screen'),
+            subtitle: Text(store.data.keepAwake
+                ? 'The screensaver never comes on while the calendar is open.'
+                : "The Streamer's screensaver comes on after it's idle. Press any remote button to get back to the calendar."),
+            value: store.data.keepAwake,
+            onChanged: store.setKeepAwake,
+          ),
+          const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: () => showDialog<void>(
               context: context,

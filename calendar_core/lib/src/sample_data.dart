@@ -19,7 +19,11 @@ List<CalendarEvent> sampleEvents(DateTime month) {
   CalendarEvent ev(int day, String title,
           {TimeOfDayMinutes? start, TimeOfDayMinutes? end}) =>
       CalendarEvent(
-          id: 's${n++}', date: DateTime(y, m, day), title: title, start: start, end: end);
+          id: 's${n++}',
+          date: DateTime(y, m, day),
+          title: title,
+          start: start,
+          end: end);
 
   return [
     CalendarEvent(
@@ -39,7 +43,9 @@ List<CalendarEvent> sampleEvents(DateTime month) {
     ev(4, 'Picture day'),
     ev(13, 'Doctor appt', start: const TimeOfDayMinutes.hm(9, 30)),
     ev(16, 'Dentist', start: const TimeOfDayMinutes.hm(9, 0)),
-    ev(18, 'Book club', start: const TimeOfDayMinutes.hm(18, 0), end: const TimeOfDayMinutes.hm(20, 0)),
+    ev(18, 'Book club',
+        start: const TimeOfDayMinutes.hm(18, 0),
+        end: const TimeOfDayMinutes.hm(20, 0)),
     ev(21, 'Hair appt', start: const TimeOfDayMinutes.hm(13, 0)),
     ev(24, 'Field trip', start: const TimeOfDayMinutes.hm(10, 0)),
     ev(24, 'Vaccine check', start: const TimeOfDayMinutes.hm(10, 30)),
@@ -68,14 +74,23 @@ const sampleNotes = [
 /// Plausible late-autumn temperatures for every day of [month].
 Map<DateTime, DayWeather> sampleWeather(DateTime month) {
   final rnd = math.Random(month.year * 12 + month.month);
-  const skies = [Sky.clear, Sky.partlyCloudy, Sky.cloudy, Sky.rain, Sky.snow, Sky.partlyCloudy, Sky.cloudy];
+  const skies = [
+    Sky.clear,
+    Sky.partlyCloudy,
+    Sky.cloudy,
+    Sky.rain,
+    Sky.snow,
+    Sky.partlyCloudy,
+    Sky.cloudy
+  ];
   final out = <DateTime, DayWeather>{};
   for (var d = 1; d <= daysInMonth(month.year, month.month); d++) {
     final high = 9 - d ~/ 4 + rnd.nextInt(5);
     final low = high - 4 - rnd.nextInt(5);
     var sky = skies[rnd.nextInt(skies.length)];
     if (sky == Sky.snow && high > 3) sky = Sky.rain;
-    out[DateTime(month.year, month.month, d)] = DayWeather(high: high, low: low, sky: sky);
+    out[DateTime(month.year, month.month, d)] =
+        DayWeather(high: high, low: low, sky: sky);
   }
   return out;
 }

@@ -9,6 +9,7 @@ DateTime? _parseYmd(Object? s) {
   final p = s.split('-').map(int.parse).toList();
   return DateTime(p[0], p[1], p[2]);
 }
+
 int daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;
 
 enum Repeat { none, weekly }
@@ -124,7 +125,9 @@ class NoteItem {
 
   Map<String, Object?> toJson() => {'id': id, 'text': text, 'done': done};
   factory NoteItem.fromJson(Map<String, Object?> j) => NoteItem(
-      id: j['id'] as String, text: j['text'] as String, done: j['done'] == true);
+      id: j['id'] as String,
+      text: j['text'] as String,
+      done: j['done'] == true);
 }
 
 /// Simplified weather conditions (from WMO weather codes).

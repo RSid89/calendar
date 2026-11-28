@@ -50,11 +50,13 @@ class TvStore extends ChangeNotifier {
 
   Future<String> addPhone(String device) async {
     final r = Random.secure();
-    final token = List.generate(24, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    final token = List.generate(
+        24, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
     phones[token] = device;
     await _prefs.setString('phones', jsonEncode(phones));
     return token;
   }
 
-  Future<void> _save() => _prefs.setString('calendar', jsonEncode(data.toJson()));
+  Future<void> _save() =>
+      _prefs.setString('calendar', jsonEncode(data.toJson()));
 }

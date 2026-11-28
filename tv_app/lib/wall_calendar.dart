@@ -19,11 +19,27 @@ const _tempHigh = Color(0xFFB8432F);
 const _tempLow = Color(0xFF3A6FA8);
 
 const _monthNames = [
-  'January', 'February', 'March', 'April', 'May', 'June', 'July',
-  'August', 'September', 'October', 'November', 'December'
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December'
 ];
 const _weekdays = [
-  'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday'
 ];
 
 const _numberRow = 24.0; // height of the day-number row in a cell
@@ -62,11 +78,18 @@ class WallCalendar extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Header(month: month, now: now, current: current, todayWeather: weather[dateOnly(now)]),
+                _Header(
+                    month: month,
+                    now: now,
+                    current: current,
+                    todayWeather: weather[dateOnly(now)]),
                 const _WeekdayBar(),
                 Expanded(
                     child: _MonthGrid(
-                        month: month, now: now, events: events, weather: weather)),
+                        month: month,
+                        now: now,
+                        events: events,
+                        weather: weather)),
               ],
             ),
           ),
@@ -82,7 +105,10 @@ class WallCalendar extends StatelessWidget {
 
 class _Header extends StatelessWidget {
   const _Header(
-      {required this.month, required this.now, this.current, this.todayWeather});
+      {required this.month,
+      required this.now,
+      this.current,
+      this.todayWeather});
   final DateTime month, now;
   final CurrentWeather? current;
   final DayWeather? todayWeather;
@@ -136,7 +162,8 @@ class _Header extends StatelessWidget {
                         height: 1.1)),
                 if (todayWeather != null)
                   Text('H ${todayWeather!.high}°  L ${todayWeather!.low}°',
-                      style: const TextStyle(color: Colors.white, fontSize: 13)),
+                      style:
+                          const TextStyle(color: Colors.white, fontSize: 13)),
               ],
             ),
             Container(
@@ -152,7 +179,8 @@ class _Header extends StatelessWidget {
               Text.rich(
                 TextSpan(children: [
                   TextSpan(text: time),
-                  TextSpan(text: ' $ampm', style: const TextStyle(fontSize: 14)),
+                  TextSpan(
+                      text: ' $ampm', style: const TextStyle(fontSize: 14)),
                 ]),
                 style: const TextStyle(
                     color: Colors.white,
@@ -198,7 +226,8 @@ class _WeekdayBar extends StatelessWidget {
 }
 
 const _eventFont = 12.0;
-const _minScale = 0.72; // smallest text size, relative to normal, before cutting off
+const _minScale =
+    0.72; // smallest text size, relative to normal, before cutting off
 
 /// How many lines [text] needs in a cell [width] wide at text size [scale].
 int _linesNeeded(String text, double width, double scale) {
@@ -218,7 +247,8 @@ int _linesNeeded(String text, double width, double scale) {
 
 /// Splits [total] height between week rows: busy weeks get taller, quiet
 /// weeks give up space, nobody goes below [minH].
-List<double> allocateRowHeights(List<double> wanted, double total, double minH) {
+List<double> allocateRowHeights(
+    List<double> wanted, double total, double minH) {
   final n = wanted.length;
   if (n == 0) return const [];
   final want = [for (final w in wanted) w < minH ? minH : w];
@@ -286,8 +316,8 @@ class _MonthGrid extends StatelessWidget {
               if (e.occursOn(cols[c]!)) c
           ];
           if (inWeek.isEmpty) continue;
-          bars.add(_Bar(e, inWeek.first, inWeek.last, cols[inWeek.first] == e.date,
-              cols[inWeek.last] == e.endDate));
+          bars.add(_Bar(e, inWeek.first, inWeek.last,
+              cols[inWeek.first] == e.date, cols[inWeek.last] == e.endDate));
         }
         final laneEnds = <int>[];
         for (final b in bars) {
@@ -303,14 +333,18 @@ class _MonthGrid extends StatelessWidget {
 
         final texts = [
           for (final d in cols)
-            d == null ? '' : [for (final e in singleDayEventsOn(events, d)) e.label].join('\n')
+            d == null
+                ? ''
+                : [for (final e in singleDayEventsOn(events, d)) e.label]
+                    .join('\n')
         ];
         var maxLines = 0;
         for (var c = 0; c < 7; c++) {
           final l = _linesNeeded(texts[c], textW, 1);
           if (l > maxLines) maxLines = l;
         }
-        final hasHoliday = cols.any((d) => d != null && holidays.containsKey(d));
+        final hasHoliday =
+            cols.any((d) => d != null && holidays.containsKey(d));
         wanted.add(_numberRow +
             (laneEnds.length + maxLines.clamp(2, 99)) * _lineHeight +
             (hasHoliday ? _holidayRow : 4) +
@@ -356,7 +390,8 @@ class _MonthGrid extends StatelessWidget {
                       (b.endsHere ? 4 : 0),
                   top: _numberRow + b.lane * _lineHeight + 1,
                   height: _lineHeight - 2,
-                  child: _MultiDayBar(bar: b, past: b.event.endDate!.isBefore(today)),
+                  child: _MultiDayBar(
+                      bar: b, past: b.event.endDate!.isBefore(today)),
                 ),
             ]),
           ),
@@ -399,9 +434,11 @@ class _MultiDayBar extends StatelessWidget {
           ),
           if (bar.endsHere && e.end != null)
             Text(e.end!.format(),
-                style: const TextStyle(color: _ink, fontSize: 11.5, height: 1.1)),
+                style:
+                    const TextStyle(color: _ink, fontSize: 11.5, height: 1.1)),
           Icon(bar.endsHere ? Icons.arrow_forward : Icons.east,
-              size: 13, color: bar.endsHere ? _barBlue : const Color(0x992F8FDB)),
+              size: 13,
+              color: bar.endsHere ? _barBlue : const Color(0x992F8FDB)),
         ]),
       ),
     );
@@ -417,7 +454,8 @@ class _EmptyCell extends StatelessWidget {
   const _EmptyCell();
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(color: _outsideMonth, border: _cellBorder),
+        decoration:
+            const BoxDecoration(color: _outsideMonth, border: _cellBorder),
         child: CustomPaint(painter: _RuledPainter(top: _numberRow)),
       );
 }
@@ -458,7 +496,10 @@ class _DayCell extends StatelessWidget {
         // Shrink the text a little before anything gets cut off.
         var scale = 1.0;
         while (scale > _minScale &&
-            _linesNeeded(eventsText, box.maxWidth - 11, scale) * _lineHeight * scale > room) {
+            _linesNeeded(eventsText, box.maxWidth - 11, scale) *
+                    _lineHeight *
+                    scale >
+                room) {
           scale -= 0.04;
         }
         final line = _lineHeight * scale;
@@ -543,7 +584,8 @@ class _DayCell extends StatelessWidget {
 
 /// Faint horizontal lines like the ruled boxes on the paper calendar.
 class _RuledPainter extends CustomPainter {
-  _RuledPainter({required this.top, this.lanes = 0, this.spacing = _lineHeight});
+  _RuledPainter(
+      {required this.top, this.lanes = 0, this.spacing = _lineHeight});
   final double top, spacing;
   final int lanes;
 
@@ -652,13 +694,15 @@ class _NotesPanel extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(8),
               child: Text(hint!,
-                  style: const TextStyle(color: _pencil, fontSize: 14, height: 1.4)),
+                  style: const TextStyle(
+                      color: _pencil, fontSize: 14, height: 1.4)),
             ),
           for (final n in notes)
             Container(
               height: 26,
               decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: _notesRuled, width: 0.8)),
+                border:
+                    Border(bottom: BorderSide(color: _notesRuled, width: 0.8)),
               ),
               alignment: Alignment.bottomLeft,
               padding: const EdgeInsets.only(left: 4, bottom: 3),
@@ -721,14 +765,18 @@ class PairingOverlay extends StatelessWidget {
               const Icon(Icons.phone_android, size: 40, color: _barBlue),
               const SizedBox(height: 8),
               const Text('Pair your phone',
-                  style: TextStyle(fontSize: 22, color: _ink, fontWeight: FontWeight.w500)),
+                  style: TextStyle(
+                      fontSize: 22, color: _ink, fontWeight: FontWeight.w500)),
               const SizedBox(height: 4),
               const Text('Enter this code in Calendar App',
                   style: TextStyle(fontSize: 15, color: _pencil)),
               const SizedBox(height: 16),
               Text(code,
                   style: const TextStyle(
-                      fontSize: 64, letterSpacing: 16, color: _ink, fontWeight: FontWeight.w600)),
+                      fontSize: 64,
+                      letterSpacing: 16,
+                      color: _ink,
+                      fontWeight: FontWeight.w600)),
             ]),
           ),
         ),
