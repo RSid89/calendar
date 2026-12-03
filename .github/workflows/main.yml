@@ -51,7 +51,7 @@ jobs:
           flutter create --platforms=android,web --org com.example.calendarapp --project-name calendar_app_phone .
           rm -f test/widget_test.dart lib/vizio_api.dart
           flutter pub get
-          flutter build apk --release
+          flutter build apk --release --dart-define=GOOGLE_WEB_CLIENT_ID=${{ vars.GOOGLE_WEB_CLIENT_ID }}
           cp build/app/outputs/flutter-apk/app-release.apk calendar-app-phone.apk
           flutter build web --release --no-web-resources-cdn
           # Keep only the graphics engine files browsers actually load.
