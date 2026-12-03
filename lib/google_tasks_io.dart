@@ -37,9 +37,16 @@ class GoogleTasksBridge {
       account = await GoogleSignIn.instance.authenticate(scopeHint: scopes);
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
-      rethrow;
+      throw Exception(
+          'sign-in failed (${e.code.name}): ${e.description ?? ''}');
     }
-    await account.authorizationClient.authorizeScopes(scopes);
+    try {
+      await account.authorizationClient.authorizeScopes(scopes);
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      throw Exception(
+          'Tasks permission failed (${e.code.name}): ${e.description ?? ''}');
+    }
     return account.email;
   }
 

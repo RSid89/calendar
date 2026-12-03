@@ -103,10 +103,10 @@ class _GoogleCard extends StatelessWidget {
               Text(
                 !GoogleTasksBridge.configured
                     ? 'Not set up in this build yet (see the Google setup guide).'
-                    : !store.googleLinked
-                        ? 'Connect to show every Google Tasks list here and on the TV.'
-                        : store.googleError ??
-                            '${store.googleAccount ?? ''}\n$count tasks · synced ${synced == null ? 'not yet' : ago(synced)}',
+                    : store.googleError ??
+                        (!store.googleLinked
+                            ? 'Connect to show every Google Tasks list here and on the TV.'
+                            : '${store.googleAccount ?? ''}\n$count tasks · synced ${synced == null ? 'not yet' : ago(synced)}'),
                 style: TextStyle(
                     color: store.googleError != null
                         ? scheme.error

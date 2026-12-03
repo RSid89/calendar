@@ -38,7 +38,11 @@ Future<List<FoundTv>> discoverTvs(
         ?.where((a) => a.type == InternetAddressType.IPv4)
         .firstOrNull;
     final host = ip?.address ?? s.host;
-    if (host != null) found.add(FoundTv(s.name ?? 'Calendar App TV', host));
+    // The same TV can be announced twice (e.g. "Calendar App TV (2)" after a
+    // reinstall); show each address once.
+    if (host != null && !found.any((f) => f.host == host)) {
+      found.add(FoundTv(s.name ?? 'Calendar App TV', host));
+    }
   }
   await nsd.stopDiscovery(discovery);
   return found;

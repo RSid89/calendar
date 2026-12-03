@@ -143,6 +143,7 @@ class PhoneStore extends ChangeNotifier {
   /// Sign in (from a button press) and do a first sync.
   Future<void> connectGoogle() async {
     googleError = null;
+    notifyListeners();
     try {
       final email = await google.connect();
       if (email == null) return; // cancelled
@@ -151,7 +152,8 @@ class PhoneStore extends ChangeNotifier {
       notifyListeners();
       await syncGoogle();
     } catch (e) {
-      googleError = "Couldn't connect to Google: $e";
+      googleError =
+          "Couldn't connect to Google: ${'$e'.replaceFirst('Exception: ', '')}";
       notifyListeners();
     }
   }
