@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'calendar_page.dart';
+import 'maintenance_page.dart';
 import 'notes_page.dart';
 import 'store.dart';
 import 'tv_page.dart';
@@ -11,7 +12,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await PhoneStore.load();
   runApp(CalendarPhoneApp(store: store));
-  unawaited(store.sync());
+  unawaited(store.sync().then((_) => store.syncGoogle()));
 }
 
 const brandBlue = Color(0xFF2F8FDB);
@@ -43,7 +44,7 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  late int _tab = widget.initialTab ?? (widget.store.paired ? 0 : 2);
+  late int _tab = widget.initialTab ?? (widget.store.paired ? 0 : 3);
   Timer? _poll;
 
   @override
@@ -56,14 +57,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   // While the app is open, pick up changes made on other phones.
   void _startPolling() {
     _poll?.cancel();
-    _poll =
-        Timer.periodic(const Duration(seconds: 20), (_) => widget.store.sync());
+    var n = 0;
+    _poll = Timer.periodic(const Duration(seconds: 20), (_) {
+      widget.store.sync();
+      if (++n % 15 == 0)
+        widget.store.syncGoogle(); // Google Tasks every 5 minutes
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      widget.store.sync();
+      widget.store.sync().then((_) => widget.store.syncGoogle());
       _startPolling();
     } else if (state == AppLifecycleState.paused) {
       _poll?.cancel();
@@ -104,20 +109,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   avatar: Icon(Icons.circle, size: 10, color: color),
                   label: Text(label),
                   visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => _tab = 2),
+                  onPressed: () => setState(() => _tab = 3),
                 ),
               ),
             ],
           ),
           body: Column(children: [
-            if (!store.paired && _tab != 2)
+            if (!store.paired && _tab != 3)
               MaterialBanner(
                 content: const Text(
                     'Pair with your TV so what you add shows up there.'),
                 leading: const Icon(Icons.tv),
                 actions: [
                   TextButton(
-                      onPressed: () => setState(() => _tab = 2),
+                      onPressed: () => setState(() => _tab = 3),
                       child: const Text('Pair now')),
                 ],
               ),
@@ -125,6 +130,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               child: switch (_tab) {
                 0 => CalendarPage(store: store),
                 1 => NotesPage(store: store),
+                2 => MaintenancePage(store: store),
                 _ => TvPage(store: store),
               },
             ),
@@ -141,6 +147,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   icon: Icon(Icons.checklist_outlined),
                   selectedIcon: Icon(Icons.checklist),
                   label: 'Notes'),
+              NavigationDestination(
+                  icon: Icon(Icons.build_outlined),
+                  selectedIcon: Icon(Icons.build),
+                  label: 'Maintenance'),
               NavigationDestination(
                   icon: Icon(Icons.tv_outlined),
                   selectedIcon: Icon(Icons.tv),

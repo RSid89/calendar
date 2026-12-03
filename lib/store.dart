@@ -5,6 +5,7 @@ import 'package:calendar_core/calendar_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'google_tasks.dart';
 import 'platform.dart';
 
 export 'found_tv.dart';
@@ -108,6 +109,109 @@ class PhoneStore extends ChangeNotifier {
   void clearDone() => _change(Ops.clearDoneNotes());
   void setPlace(String place) => _change(Ops.setPlace(place));
   void setKeepAwake(bool on) => _change(Ops.setKeepAwake(on));
+
+  List<CalendarEvent> get allEvents => data.allEvents;
+
+  // ---- maintenance ----------------------------------------------------------
+
+  String newId() => _newId();
+  void saveMaintenance(MaintenanceTask t) => _change(Ops.saveMaintenance(t));
+  void deleteMaintenance(String id) => _change(Ops.deleteMaintenance(id));
+  void maintenanceDone(MaintenanceTask t) {
+    _change(Ops.maintenanceDone(t.id, DateTime.now()));
+    if (t.isGoogle) syncGoogle(); // tick it off in Google straight away
+  }
+
+  // ---- subscribed calendars -----------------------------------------------
+
+  void addSubscription(String url, String name) =>
+      _change(Ops.addSubscription(Subscription(
+          id: _newId(),
+          url: url.trim(),
+          name: name.trim().isEmpty ? 'Calendar' : name.trim())));
+  void removeSubscription(String id) => _change(Ops.removeSubscription(id));
+
+  // ---- Google Tasks (Android phone only) -------------------------------------
+
+  final google = GoogleTasksBridge();
+  bool get googleLinked => _prefs.getBool('googleLinked') ?? false;
+  String? get googleAccount => _prefs.getString('googleAccount');
+  String? googleError;
+  bool googleBusy = false;
+  Future<void>? _googleRun;
+
+  /// Sign in (from a button press) and do a first sync.
+  Future<void> connectGoogle() async {
+    googleError = null;
+    try {
+      final email = await google.connect();
+      if (email == null) return; // cancelled
+      await _prefs.setBool('googleLinked', true);
+      await _prefs.setString('googleAccount', email);
+      notifyListeners();
+      await syncGoogle();
+    } catch (e) {
+      googleError = "Couldn't connect to Google: $e";
+      notifyListeners();
+    }
+  }
+
+  Future<void> disconnectGoogle() async {
+    try {
+      await google.disconnect();
+    } catch (_) {}
+    await _prefs.remove('googleLinked');
+    await _prefs.remove('googleAccount');
+    _change(Ops.googleTasks(const [])); // remove Google tasks from the TV
+  }
+
+  /// Ticks off tasks marked done on the TV/phones, then copies every open
+  /// Google task to the TV. Runs when the app opens, every few minutes while
+  /// it's open, and after Done.
+  Future<void> syncGoogle() {
+    if (!GoogleTasksBridge.available || !googleLinked) return Future.value();
+    return _googleRun ??= _syncGoogle().whenComplete(() => _googleRun = null);
+  }
+
+  Future<void> _syncGoogle() async {
+    googleBusy = true;
+    notifyListeners();
+    try {
+      await sync(); // pick up Done presses from the TV first
+      var token = await google.token();
+      if (token == null) {
+        googleError = 'Google needs you to connect again.';
+        return;
+      }
+      Future<T> withRetry<T>(Future<T> Function(String t) f) async {
+        try {
+          return await f(token!);
+        } on GoogleAuthExpired {
+          await google.forgetToken(token!);
+          token = await google.token();
+          if (token == null) rethrow;
+          return f(token!);
+        }
+      }
+
+      for (final t in data.maintenance
+          .where((t) => t.isGoogle && t.doneRequested)
+          .toList()) {
+        await withRetry(
+            (tk) => google.complete(tk, t.googleListId!, t.googleTaskId!));
+      }
+      final tasks = await withRetry(google.fetchAll);
+      _change(Ops.googleTasks(tasks));
+      googleError = null;
+    } on GoogleAuthExpired {
+      googleError = 'Google needs you to connect again.';
+    } catch (e) {
+      googleError = "Couldn't reach Google Tasks: $e";
+    } finally {
+      googleBusy = false;
+      notifyListeners();
+    }
+  }
 
   void _change(Map<String, Object?> op) {
     applyOp(data, op);

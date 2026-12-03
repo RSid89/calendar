@@ -40,7 +40,12 @@ class CalendarEvent {
     this.repeat = Repeat.none,
     this.endDate,
     this.repeatUntil,
+    this.source,
   });
+
+  /// Name of the subscribed calendar it came from (read-only); null for
+  /// events added in the app.
+  final String? source;
 
   final String id;
   final DateTime date; // first (or only) day, date only
@@ -89,6 +94,7 @@ class CalendarEvent {
         'repeat': repeat.name,
         'endDate': endDate == null ? null : _ymd(endDate!),
         'repeatUntil': repeatUntil == null ? null : _ymd(repeatUntil!),
+        if (source != null) 'source': source,
       };
 
   factory CalendarEvent.fromJson(Map<String, Object?> j) => CalendarEvent(
@@ -100,6 +106,7 @@ class CalendarEvent {
         repeat: Repeat.values.byName(j['repeat'] as String? ?? 'none'),
         endDate: _parseYmd(j['endDate']),
         repeatUntil: _parseYmd(j['repeatUntil']),
+        source: j['source'] as String?,
       );
 }
 

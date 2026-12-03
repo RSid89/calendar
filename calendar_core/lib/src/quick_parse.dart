@@ -14,7 +14,8 @@ final _ampm = r'(a\.?\s?m\.?|p\.?\s?m\.?)';
 final _range = RegExp(
     '(?:\\bfrom\\s+)?\\b(\\d{1,2})(?::(\\d{2}))?\\s*$_ampm?\\s*(?:-|–|to|until)\\s*(\\d{1,2})(?::(\\d{2}))?\\s*$_ampm',
     caseSensitive: false);
-final _single = RegExp('(?:\\b(?:at|@)\\s*|@\\s*)?\\b(\\d{1,2})(?::(\\d{2}))?\\s*$_ampm',
+final _single = RegExp(
+    '(?:\\b(?:at|@)\\s*|@\\s*)?\\b(\\d{1,2})(?::(\\d{2}))?\\s*$_ampm',
     caseSensitive: false);
 final _noon = RegExp(r'(?:\bat\s+)?\bnoon\b', caseSensitive: false);
 
@@ -40,8 +41,12 @@ QuickEntry parseQuickEntry(String text) {
   if (r != null) {
     final endMin = _to24(r[4]!, r[5], r[6]);
     var startMin = _to24(r[1]!, r[2], r[3] ?? r[6]);
-    if (startMin != null && endMin != null && r[3] == null && startMin > endMin) {
-      startMin = _to24(r[1]!, r[2], r[6]!.toLowerCase().startsWith('p') ? 'am' : 'pm');
+    if (startMin != null &&
+        endMin != null &&
+        r[3] == null &&
+        startMin > endMin) {
+      startMin =
+          _to24(r[1]!, r[2], r[6]!.toLowerCase().startsWith('p') ? 'am' : 'pm');
     }
     if (startMin != null && endMin != null) {
       return QuickEntry(_clean(text.replaceRange(r.start, r.end, ' ')),
@@ -52,7 +57,8 @@ QuickEntry parseQuickEntry(String text) {
   if (s != null) {
     final m = _to24(s[1]!, s[2], s[3]);
     if (m != null) {
-      return QuickEntry(_clean(text.replaceRange(s.start, s.end, ' ')), TimeOfDayMinutes(m), null);
+      return QuickEntry(_clean(text.replaceRange(s.start, s.end, ' ')),
+          TimeOfDayMinutes(m), null);
     }
   }
   final n = _noon.firstMatch(text);
@@ -64,4 +70,5 @@ QuickEntry parseQuickEntry(String text) {
 }
 
 /// Capitalises the first letter (speech results often come back lower-case).
-String sentenceCase(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+String sentenceCase(String s) =>
+    s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);

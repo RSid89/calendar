@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'forecast_source.dart';
+import 'maintenance_card.dart';
 import 'panels.dart';
 import 'tv_store.dart';
 import 'wall_calendar.dart';
@@ -48,6 +49,8 @@ class CalendarScreenState extends State<CalendarScreen> {
   final _dayKey = GlobalKey<DayPanelState>();
   final _noteKey = GlobalKey<NotePanelState>();
   final _focus = FocusNode(debugLabel: 'calendar');
+  final _cardKey = GlobalKey<MaintenanceCardState>();
+  bool _cardShowing = false;
   Timer? _tick, _idle;
   bool _okDown = false, _okLong = false;
 
@@ -104,6 +107,25 @@ class CalendarScreenState extends State<CalendarScreen> {
   }
 
   void _apply(List<Map<String, Object?>> ops) => widget.store.apply(ops);
+
+  /// Maintenance pop-ups due now (style A corner card).
+  List<MaintenanceTask> dueTasks(CalendarData data) {
+    final due = popUpsFor(data.maintenance, data.snoozed, _now);
+    final showing = due.isNotEmpty;
+    if (showing != _cardShowing) {
+      _cardShowing = showing;
+      if (!showing) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _panel == null) _focus.requestFocus();
+        });
+      }
+    }
+    return due;
+  }
+
+  void _maintenanceAction(Map<String, Object?> op) {
+    _apply([op]);
+  }
 
   void _moveDays(int days) =>
       setState(() => _sel = DateTime(_sel.year, _sel.month, _sel.day + days));
@@ -215,6 +237,10 @@ class CalendarScreenState extends State<CalendarScreen> {
   /// BACK: close panels, leave the notes, go back to today, then exit.
   void handleBack() {
     _touch();
+    if (_panel == null && _cardShowing && _cardKey.currentState != null) {
+      _cardKey.currentState!.back();
+      return;
+    }
     if (_panel == _Panel.day) {
       final p = _dayKey.currentState;
       p == null ? _closePanel() : p.back();
@@ -264,8 +290,9 @@ class CalendarScreenState extends State<CalendarScreen> {
                   child: WallCalendar(
                     month: DateTime(_sel.year, _sel.month),
                     now: _now,
-                    events: data.events,
+                    events: data.allEvents,
                     notes: data.notes,
+                    maintenance: data.maintenance,
                     weather: forecast.days,
                     current: forecast.current,
                     selectedDay: _remoteActive ? _sel : null,
@@ -290,7 +317,7 @@ class CalendarScreenState extends State<CalendarScreen> {
                     _Panel.day => DayPanel(
                         key: _dayKey,
                         day: _sel,
-                        events: data.events,
+                        events: data.allEvents,
                         weather: forecast.days[_sel],
                         onOps: _apply,
                         onChangeDay: _moveDays,
@@ -312,6 +339,32 @@ class CalendarScreenState extends State<CalendarScreen> {
                     null => const SizedBox(),
                   },
                 ),
+                if (_panel == null && dueTasks(data).isNotEmpty)
+                  Positioned(
+                    right: width * 0.2 + 18,
+                    bottom: 18,
+                    width: 360,
+                    child: MaintenanceCard(
+                      key: _cardKey,
+                      tasks: dueTasks(data),
+                      now: _now,
+                      onDone: (t) => _maintenanceAction(
+                          Ops.maintenanceDone(t.id, widget.clock())),
+                      onSnooze: (t) {
+                        final n = widget.clock();
+                        _maintenanceAction(Ops.snoozeMaintenance(
+                            t.id, DateTime(n.year, n.month, n.day + 1)));
+                      },
+                      onAddToNotes: (t) => _apply([
+                        Ops.addNote(NoteItem(
+                            id:
+                                'tv${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
+                            text: t.notes.isEmpty
+                                ? t.title
+                                : '${t.title} (${t.notes})'))
+                      ]),
+                    ),
+                  ),
                 if (code != null) PairingOverlay(code: code),
               ]);
             },

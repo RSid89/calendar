@@ -312,6 +312,37 @@ class _PairedViewState extends State<_PairedView> {
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 24),
+          Text('Subscribed calendars',
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+              'School, sports or holiday calendars (webcal or .ics links). They show on the TV but are changed at their source.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+          for (final sub in store.data.subscriptions)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.event_note_outlined),
+              title: Text(sub.name),
+              subtitle: Text(
+                  store.data.subscriptionStatus[sub.id] ??
+                      'Waiting for the TV to download it…',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis),
+              trailing: IconButton(
+                tooltip: 'Remove',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => store.removeSubscription(sub.id),
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _addSubscription(context, store),
+              icon: const Icon(Icons.add_link),
+              label: const Text('Add a calendar link'),
+            ),
+          ),
+          const SizedBox(height: 16),
           Text('Screen', style: Theme.of(context).textTheme.titleMedium),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -414,6 +445,54 @@ Future<void> _invite(BuildContext context, PhoneStore store) async {
         ),
         FilledButton(
             onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+      ],
+    ),
+  );
+}
+
+Future<void> _addSubscription(BuildContext context, PhoneStore store) {
+  final url = TextEditingController();
+  final name = TextEditingController();
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Add a calendar link'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(
+          controller: url,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+              labelText: 'Link',
+              hintText: 'webcal://… or https://….ics',
+              border: OutlineInputBorder()),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: name,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+              labelText: 'Name',
+              hintText: 'e.g. School',
+              border: OutlineInputBorder()),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+            'Google Calendar: Settings > your calendar > "Secret address in iCal format". '
+            'iPhone/iCloud: share the calendar as a Public Calendar and copy the link.',
+            style: TextStyle(fontSize: 12)),
+      ]),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () {
+            if (url.text.trim().isEmpty) return;
+            store.addSubscription(url.text, name.text);
+            Navigator.pop(ctx);
+          },
+          child: const Text('Add'),
+        ),
       ],
     ),
   );

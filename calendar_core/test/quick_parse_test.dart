@@ -17,7 +17,8 @@ void main() {
     expect(p('Book club 6 to 8 p.m.'), 'Book club|6pm|8pm');
     expect(p('Lunch with Sam at noon'), 'Lunch with Sam|12pm|-');
     expect(p('PD Day'), 'PD Day|-|-');
-    expect(p('Buy 2 pizzas'), 'Buy 2 pizzas|-|-'); // a number alone is not a time
+    expect(
+        p('Buy 2 pizzas'), 'Buy 2 pizzas|-|-'); // a number alone is not a time
     expect(p('Call at 13pm'), 'Call at 13pm|-|-'); // not a real time
   });
 

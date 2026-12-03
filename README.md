@@ -15,10 +15,12 @@ GitHub Actions (`.github/workflows/main.yml`) tests everything and publishes
 ## Install
 
 **TV (Google TV Streamer):** in the Downloader app, open
-`github.com/RSid89/tv-remote/releases/latest/download/calendar-app-tv.apk`
+`github.com/RSid89/calendar/releases/latest/download/calendar-app-tv.apk`
+(tip: make a short code for it at aftv.news and type that into Downloader)
 and install. Open **Calendar App** from the apps row.
 
-**Phone (Android):** download `calendar-app-phone.apk` from the latest release
+**Phone (Android):** download
+`github.com/RSid89/calendar/releases/latest/download/calendar-app-phone.apk`
 and install it. Open it, go to the **TV** tab, tap **Pair** next to the TV, and
 type the 4-digit code the TV shows. Allow **Nearby devices** when asked.
 
@@ -38,3 +40,18 @@ The phone app is Flutter, so it can be built for iOS. The iOS project's
 `Info.plist` needs `NSLocalNetworkUsageDescription` and `NSBonjourServices`
 containing `_calendarapp._tcp`. Building and installing on an iPhone requires
 a Mac with Xcode (and an Apple developer account to keep it installed).
+
+## Features
+
+- Month calendar with weather (°C), moon phases and Canadian holidays.
+- Events and notes from the phone app, the TV remote (keyboard or voice), or
+  the iPhone web version served by the TV.
+- Multi-day entries, weekly repeats with an end date.
+- **Maintenance:** tasks with their own repeat schedule, plus every task on
+  your Google Tasks lists. Due ones pop up in the corner of the TV
+  (Done / Snooze until tomorrow / Add to notes) and show under the notes.
+- **Subscribed calendars:** webcal / .ics links (school, sports, Google
+  Calendar's secret iCal address), read-only, refreshed hourly by the TV.
+
+Google Tasks needs a one-time Google Cloud setup: see
+[docs/GOOGLE_SETUP.md](docs/GOOGLE_SETUP.md).

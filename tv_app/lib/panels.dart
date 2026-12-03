@@ -356,15 +356,27 @@ class DayPanelState extends State<DayPanel> {
     if (!_form) {
       final count = _dayEvents.length + 1;
       if (k == LogicalKeyboardKey.arrowUp) {
-        setState(() => _listIndex = (_listIndex - 1).clamp(0, count - 1));
+        setState(() {
+          _listIndex = (_listIndex - 1).clamp(0, count - 1);
+          _message = null;
+        });
       } else if (k == LogicalKeyboardKey.arrowDown) {
-        setState(() => _listIndex = (_listIndex + 1).clamp(0, count - 1));
+        setState(() {
+          _listIndex = (_listIndex + 1).clamp(0, count - 1);
+          _message = null;
+        });
       } else if (k == LogicalKeyboardKey.arrowLeft) {
         widget.onChangeDay(-1);
       } else if (k == LogicalKeyboardKey.arrowRight) {
         widget.onChangeDay(1);
       } else if (_isOk(k) && event is KeyDownEvent) {
-        _openForm(_listIndex == 0 ? null : _dayEvents[_listIndex - 1]);
+        final picked = _listIndex == 0 ? null : _dayEvents[_listIndex - 1];
+        if (picked?.source != null) {
+          setState(() => _message =
+              'From "${picked!.source}". Change it in that calendar.');
+        } else {
+          _openForm(picked);
+        }
       } else {
         return KeyEventResult.ignored;
       }
@@ -465,6 +477,12 @@ class DayPanelState extends State<DayPanel> {
   }
 
   static String _describe(CalendarEvent e) {
+    final from = e.source == null ? '' : 'From ${e.source}';
+    final rest = _describeTime(e);
+    return [if (from.isNotEmpty) from, if (rest.isNotEmpty) rest].join(' · ');
+  }
+
+  static String _describeTime(CalendarEvent e) {
     if (e.isMultiDay) {
       return '${_shortDate(e.date)}${e.start == null ? '' : ' ${e.start!.format()}'} → '
           '${_shortDate(e.endDate!)}${e.end == null ? '' : ' ${e.end!.format()}'}';

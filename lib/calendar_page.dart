@@ -46,7 +46,7 @@ class _CalendarPageState extends State<CalendarPage> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final scheme = Theme.of(context).colorScheme;
-    final dayEvents = eventsOn(store.events, _selected);
+    final dayEvents = eventsOn(store.allEvents, _selected);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showEventSheet(context, store, _selected),
@@ -76,7 +76,7 @@ class _CalendarPageState extends State<CalendarPage> {
             _MiniMonth(
               month: _month,
               selected: _selected,
-              events: store.events,
+              events: store.allEvents,
               onTap: (d) => setState(() => _selected = d),
             ),
             const SizedBox(height: 12),
@@ -98,25 +98,37 @@ class _CalendarPageState extends State<CalendarPage> {
               Card(
                 margin: const EdgeInsets.symmetric(vertical: 4),
                 child: ListTile(
+                  onTap: () => e.source != null
+                      ? ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(
+                              'From "${e.source}". Change it in that calendar.')))
+                      : showEventSheet(context, store, _selected, existing: e),
                   leading: SizedBox(
                     width: 64,
                     child: Text(
-                      e.start == null ? 'All day' : e.start!.format(),
+                      e.isMultiDay
+                          ? (e.date == _selected && e.start != null
+                              ? e.start!.format()
+                              : 'Trip')
+                          : e.start == null
+                              ? 'All day'
+                              : e.start!.format(),
                       style: TextStyle(
                           color: scheme.primary, fontWeight: FontWeight.w600),
                     ),
                   ),
                   title: Text(e.title),
                   subtitle: Text([
-                    if (e.end != null) 'Until ${e.end!.format()}',
-                    if (e.repeat == Repeat.weekly)
-                      'Every ${longDate(e.date).split(',').first}',
+                    if (e.source != null) 'From ${e.source}',
+                    if (describeEvent(e).isNotEmpty) describeEvent(e),
                   ].join(' · ')),
-                  trailing: IconButton(
-                    tooltip: 'Delete',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => store.deleteEvent(e.id),
-                  ),
+                  trailing: e.source != null
+                      ? const Icon(Icons.lock_outline, size: 18)
+                      : IconButton(
+                          tooltip: 'Delete',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => store.deleteEvent(e.id),
+                        ),
                 ),
               ),
           ],

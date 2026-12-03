@@ -8,6 +8,7 @@ import 'package:nsd/nsd.dart' as nsd;
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'server.dart';
+import 'subscription_service.dart';
 import 'tv_store.dart';
 import 'calendar_screen.dart';
 import 'weather_service.dart';
@@ -31,6 +32,7 @@ Future<void> main() async {
           port: calendarPort))
       .then<void>((_) {},
           onError: (Object e) => debugPrint('mDNS registration failed: $e')));
+  SubscriptionService(store);
   runApp(CalendarApp(
       store: store, server: server, weather: WeatherService(store)));
 }

@@ -18,6 +18,9 @@ const _notesRuled = Color(0xFFADAFB3);
 const _tempHigh = Color(0xFFB8432F);
 const _tempLow = Color(0xFF3A6FA8);
 const _focus = Color(0xFFF08A24); // remote highlight
+const _chipFill = Color(0xFFFFE8CC);
+const _chipIcon = Color(0xFFB85C00);
+const _chipText = Color(0xFF7A3E00);
 
 /// Colours shared with the TV's slide-in panels.
 abstract final class CalColors {
@@ -73,7 +76,11 @@ class WallCalendar extends StatelessWidget {
     this.emptyHint,
     this.selectedDay,
     this.notesFocus,
+    this.maintenance = const [],
   });
+
+  /// Maintenance tasks: shown on their due day and under the notes.
+  final List<MaintenanceTask> maintenance;
 
   /// Day highlighted by the remote (null: no highlight).
   final DateTime? selectedDay;
@@ -112,6 +119,13 @@ class WallCalendar extends StatelessWidget {
                         month: month,
                         now: now,
                         selectedDay: notesFocus == null ? selectedDay : null,
+                        maintenance: {
+                          for (final t in visibleMaintenance(maintenance))
+                            if (t.due != null) t.due!: [],
+                        }..forEach((day, list) => list.addAll([
+                              for (final t in visibleMaintenance(maintenance))
+                                if (t.due == day) t.title
+                            ])),
                         events: events,
                         weather: weather)),
               ],
@@ -119,8 +133,12 @@ class WallCalendar extends StatelessWidget {
           ),
           SizedBox(
             width: MediaQuery.sizeOf(context).width * 0.2,
-            child:
-                _NotesPanel(notes: notes, hint: emptyHint, focus: notesFocus),
+            child: _NotesPanel(
+                notes: notes,
+                hint: emptyHint,
+                focus: notesFocus,
+                maintenance: maintenance,
+                now: now),
           ),
         ],
       ),
@@ -314,7 +332,9 @@ class _MonthGrid extends StatelessWidget {
       required this.now,
       required this.events,
       required this.weather,
-      this.selectedDay});
+      this.selectedDay,
+      this.maintenance = const {}});
+  final Map<DateTime, List<String>> maintenance;
   final DateTime month, now;
   final DateTime? selectedDay;
   final List<CalendarEvent> events;
@@ -410,6 +430,7 @@ class _MonthGrid extends StatelessWidget {
                           day: day,
                           isToday: day == today,
                           isSelected: day == selectedDay,
+                          maintenance: maintenance[day] ?? const [],
                           isPast: day.isBefore(today),
                           eventsText: rows[w].texts[c],
                           lanes: rows[w].lanes,
@@ -510,8 +531,10 @@ class _DayCell extends StatelessWidget {
     required this.holiday,
     required this.moon,
     this.weather,
+    this.maintenance = const [],
   });
 
+  final List<String> maintenance;
   final DateTime day;
   final bool isToday, isPast, isSelected;
   final String eventsText; // one event per line
@@ -608,6 +631,44 @@ class _DayCell extends StatelessWidget {
                   style: TextStyle(color: _ink, fontSize: _eventFont * scale),
                 ),
               ),
+              if (maintenance.isNotEmpty)
+                Positioned(
+                  left: 5,
+                  right: 5,
+                  bottom: holiday != null ? 13 : 4,
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final m in maintenance.take(2))
+                          Container(
+                            margin: const EdgeInsets.only(top: 2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                                color: _chipFill,
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: _focus, width: 0.8)),
+                            child: Row(children: [
+                              const Icon(Icons.build,
+                                  size: 10, color: _chipIcon),
+                              const SizedBox(width: 3),
+                              Expanded(
+                                child: Text(
+                                    maintenance.length > 2 &&
+                                            m == maintenance[1]
+                                        ? '$m +${maintenance.length - 2}'
+                                        : m,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontSize: 10,
+                                        color: _chipText,
+                                        height: 1.2)),
+                              ),
+                            ]),
+                          ),
+                      ]),
+                ),
               if (holiday != null)
                 Positioned(
                   left: 2,
@@ -713,7 +774,14 @@ class _MoonPainter extends CustomPainter {
 }
 
 class _NotesPanel extends StatefulWidget {
-  const _NotesPanel({required this.notes, this.hint, this.focus});
+  const _NotesPanel(
+      {required this.notes,
+      this.hint,
+      this.focus,
+      this.maintenance = const [],
+      required this.now});
+  final List<MaintenanceTask> maintenance;
+  final DateTime now;
   final List<NoteItem> notes;
   final String? hint;
   final int? focus; // 0 = "Add note", 1.. = notes
@@ -814,6 +882,8 @@ class _NotesPanelState extends State<_NotesPanel> {
               },
             ),
           ),
+          if (visibleMaintenance(widget.maintenance).isNotEmpty)
+            _maintenanceSection(),
           if (focus != null)
             const Padding(
               padding: EdgeInsets.only(top: 6),
@@ -824,6 +894,57 @@ class _NotesPanelState extends State<_NotesPanel> {
         ],
       ),
     );
+  }
+
+  /// Next few maintenance tasks, sharing the panel with the notes.
+  Widget _maintenanceSection() {
+    final tasks = visibleMaintenance(widget.maintenance).take(5).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Padding(
+        padding: EdgeInsets.only(top: 10, bottom: 2),
+        child: Text('MAINTENANCE',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                color: _ink,
+                fontSize: 20,
+                fontWeight: FontWeight.w300,
+                letterSpacing: 1)),
+      ),
+      for (final t in tasks)
+        () {
+          final d = daysUntilDue(t, widget.now);
+          final due = d != null && d <= 0;
+          final color = d != null && d < 0
+              ? const Color(0xFFB3261E)
+              : (due ? _chipIcon : _pencil);
+          return Container(
+            height: _rowH,
+            decoration: const BoxDecoration(
+                border:
+                    Border(bottom: BorderSide(color: _notesRuled, width: 0.8))),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(children: [
+              Icon(Icons.build, size: 12, color: due ? _chipIcon : _pencil),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(t.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 14,
+                        color: _ink,
+                        fontWeight: due ? FontWeight.w600 : null)),
+              ),
+              const SizedBox(width: 4),
+              Text(dueLabel(t, widget.now, short: true),
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      color: color,
+                      fontWeight: due ? FontWeight.w600 : null)),
+            ]),
+          );
+        }(),
+    ]);
   }
 
   Widget _row({required bool selected, required Widget child}) => Container(

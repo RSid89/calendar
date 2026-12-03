@@ -48,6 +48,17 @@ class TvStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Events and status from subscribed calendars (filled in by the TV).
+  Future<void> setSubscribed(
+      List<CalendarEvent> events, Map<String, String> status) async {
+    data.subscribed = events;
+    data.subscriptionStatus
+      ..clear()
+      ..addAll(status);
+    await _save();
+    notifyListeners();
+  }
+
   Future<String> addPhone(String device) async {
     final r = Random.secure();
     final token = List.generate(

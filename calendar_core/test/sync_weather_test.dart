@@ -24,7 +24,8 @@ void main() {
     final back = CalendarData.fromJson(d.toJson());
     expect(back.events.single.label, '6:30pm Recital');
     expect(back.events.single.occursOn(DateTime(2026, 12, 10)), isTrue);
-    expect(back.notes.map((n) => '${n.text}:${n.done}'), ['Milk:true', 'Eggs:false']);
+    expect(back.notes.map((n) => '${n.text}:${n.done}'),
+        ['Milk:true', 'Eggs:false']);
     expect(back.place, 'Guelph, ON');
     expect(back.keepAwake, isTrue);
     applyOp(back, Ops.setKeepAwake(false));
@@ -34,13 +35,17 @@ void main() {
   });
 
   test('event labels', () {
-    CalendarEvent ev(TimeOfDayMinutes? s, TimeOfDayMinutes? e) =>
-        CalendarEvent(id: 'x', date: DateTime(2026), title: 'Soccer', start: s, end: e);
+    CalendarEvent ev(TimeOfDayMinutes? s, TimeOfDayMinutes? e) => CalendarEvent(
+        id: 'x', date: DateTime(2026), title: 'Soccer', start: s, end: e);
     expect(ev(null, null).label, 'Soccer');
     expect(ev(const TimeOfDayMinutes.hm(9, 0), null).label, '9am Soccer');
-    expect(ev(const TimeOfDayMinutes.hm(17, 50), const TimeOfDayMinutes.hm(18, 35)).label,
+    expect(
+        ev(const TimeOfDayMinutes.hm(17, 50), const TimeOfDayMinutes.hm(18, 35))
+            .label,
         '5:50–6:35pm Soccer');
-    expect(ev(const TimeOfDayMinutes.hm(11, 0), const TimeOfDayMinutes.hm(13, 0)).label,
+    expect(
+        ev(const TimeOfDayMinutes.hm(11, 0), const TimeOfDayMinutes.hm(13, 0))
+            .label,
         '11am–1pm Soccer');
   });
 
@@ -49,8 +54,22 @@ void main() {
     expect((town, region), ('London', 'Ontario'));
     final p = choosePlace({
       'results': [
-        {'name': 'London', 'admin1': 'England', 'country': 'United Kingdom', 'country_code': 'GB', 'latitude': 51.5, 'longitude': -0.12},
-        {'name': 'London', 'admin1': 'Ontario', 'country': 'Canada', 'country_code': 'CA', 'latitude': 42.98, 'longitude': -81.23},
+        {
+          'name': 'London',
+          'admin1': 'England',
+          'country': 'United Kingdom',
+          'country_code': 'GB',
+          'latitude': 51.5,
+          'longitude': -0.12
+        },
+        {
+          'name': 'London',
+          'admin1': 'Ontario',
+          'country': 'Canada',
+          'country_code': 'CA',
+          'latitude': 42.98,
+          'longitude': -81.23
+        },
       ]
     }, region)!;
     expect(p.label, 'London, Ontario, Canada');
@@ -94,16 +113,24 @@ void main() {
         start: const TimeOfDayMinutes.hm(8, 35),
         end: const TimeOfDayMinutes.hm(14, 42));
     expect(trip.isMultiDay, isTrue);
-    expect([for (var d = 20; d <= 28; d++) trip.occursOn(DateTime(2026, 12, d))],
+    expect(
+        [for (var d = 20; d <= 28; d++) trip.occursOn(DateTime(2026, 12, d))],
         [false, true, true, true, true, true, true, true, false]);
     expect(trip.barLabel, '8:35am Winnipeg');
 
     final back = CalendarEvent.fromJson(trip.toJson());
     expect((back.endDate, back.repeatUntil), (DateTime(2026, 12, 27), null));
-    expect(CalendarEvent.fromJson(swim.toJson()).repeatUntil, DateTime(2026, 12, 13));
+    expect(CalendarEvent.fromJson(swim.toJson()).repeatUntil,
+        DateTime(2026, 12, 13));
 
-    final all = [swim, trip, CalendarEvent(id: 'x', date: DateTime(2026, 12, 27), title: 'Brunch')];
-    expect(eventsOn(all, DateTime(2026, 12, 27)).map((e) => e.title), ['Winnipeg', 'Brunch']);
-    expect(singleDayEventsOn(all, DateTime(2026, 12, 27)).map((e) => e.title), ['Brunch']);
+    final all = [
+      swim,
+      trip,
+      CalendarEvent(id: 'x', date: DateTime(2026, 12, 27), title: 'Brunch')
+    ];
+    expect(eventsOn(all, DateTime(2026, 12, 27)).map((e) => e.title),
+        ['Winnipeg', 'Brunch']);
+    expect(singleDayEventsOn(all, DateTime(2026, 12, 27)).map((e) => e.title),
+        ['Brunch']);
   });
 }
